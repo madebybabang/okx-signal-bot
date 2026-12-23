@@ -1,5 +1,5 @@
 //@version=6
-indicator("OKX 2-Way Signal PRO (LONG / SHORT) — EMA + RSI + MACD + Vol", overlay=true, max_labels_count=100)
+indicator("OKX 2-Way Signal PRO (LONG / SHORT) — Dynamic ATR Entry/TP/SL", overlay=true, max_labels_count=100)
 
 // === INPUTS ===
 emaFastLen  = input.int(9, "EMA Cepat", minval=1)
@@ -7,17 +7,19 @@ emaSlowLen  = input.int(21, "EMA Lambat", minval=1)
 emaTrendLen = input.int(200, "EMA Trend Besar", minval=10)
 rsiLen      = input.int(14, "RSI Length", minval=1)
 volLen      = input.int(20, "Volume SMA Length", minval=5)
+atrLen      = input.int(14, "ATR Length", minval=5)
+swingLen    = input.int(8, "Swing High/Low Lookback", minval=3)
 
 useTrendFilter = input.bool(false, "Filter Wajib Searah EMA 200")
 useMacdFilter  = input.bool(false, "Filter Wajib Searah MACD")
 useVolFilter   = input.bool(false, "Filter Volume >= Rata-rata")
 onlyConfirmed  = input.bool(true,  "Sinyal Hanya Saat Candle Tutup (Anti-Repaint)")
 
-tp1Pct = input.float(2.2, "TP 1 (%)", step=0.1)
-tp2Pct = input.float(4.0, "TP 2 (%)", step=0.1)
-slPct  = input.float(2.0, "SL (%)", step=0.1)
-e1Pct  = input.float(0.2, "Limit Entry 1 Offset (%)", step=0.1)
-e2Pct  = input.float(0.7, "Limit Entry 2 Offset (%)", step=0.1)
+e1AtrMult = input.float(0.25, "Limit Entry 1 (x ATR)", step=0.05)
+e2AtrMult = input.float(0.75, "Limit Entry 2 (x ATR)", step=0.05)
+slAtrMult = input.float(1.50, "Jarak SL Minimal (x ATR)", step=0.1)
+tp1RR     = input.float(1.20, "TP 1 (R:R dari Avg Entry)", step=0.1)
+tp2RR     = input.float(2.20, "TP 2 (R:R dari Avg Entry)", step=0.1)
 
 showEma200 = input.bool(true, "Tampilkan Garis EMA 200")
 showLevels = input.bool(true, "Tampilkan Garis Entry / TP / SL")
@@ -30,6 +32,9 @@ emaTrend = ta.ema(close, emaTrendLen)
 rsiVal   = ta.rsi(close, rsiLen)
 [macdLine, signalLine, macdHist] = ta.macd(close, 12, 26, 9)
 volSma   = ta.sma(volume, volLen)
+atrVal   = ta.atr(atrLen)
+swingLow  = ta.lowest(low, swingLen)
+swingHigh = ta.highest(high, swingLen)
 
 trendBull = close > emaTrend
 trendBear = close < emaTrend
@@ -49,7 +54,7 @@ confirmOk = not onlyConfirmed or barstate.isconfirmed
 longCond  = confirmOk and rawLong  and (not useTrendFilter or trendBull) and (not useMacdFilter or macdBull) and (not useVolFilter or volStrong)
 shortCond = confirmOk and rawShort and (not useTrendFilter or trendBear) and (not useMacdFilter or macdBear) and (not useVolFilter or volStrong)
 
-// Hitung skor konfluensi (0-3: Trend EMA200, MACD, Volume)
+// Skor konfluensi (0-3: Trend EMA200, MACD, Volume)
 longScore  = (trendBull ? 1 : 0) + (macdBull ? 1 : 0) + (volStrong ? 1 : 0)
 shortScore = (trendBear ? 1 : 0) + (macdBear ? 1 : 0) + (volStrong ? 1 : 0)
 
@@ -67,32 +72,42 @@ plotshape(strongShort, title="STRONG SHORT", style=shape.labeldown, location=loc
 plotshape(normalShort, title="SHORT",        style=shape.labeldown, location=location.abovebar,
           color=color.new(#ea3943, 30), textcolor=color.white, text="SHORT",  size=size.small)
 
-// === TRACK LATEST SIGNAL LEVELS ===
-var float entry1 = na
-var float entry2 = na
-var float tp1    = na
-var float tp2    = na
-var float sl     = na
+// === DYNAMIC ENTRY / TP / SL BASED ON ATR & SWING ===
+var float entry1   = na
+var float entry2   = na
+var float avgEntry = na
+var float tp1      = na
+var float tp2      = na
+var float sl       = na
+var float rrEst    = na
 var string lastDir = "WAIT"
 var int lastScore  = 0
 
 if longCond
     lastDir   := "LONG"
     lastScore := longScore
-    entry1    := close * (1 - e1Pct / 100)
-    entry2    := close * (1 - e2Pct / 100)
-    tp1       := close * (1 + tp1Pct / 100)
-    tp2       := close * (1 + tp2Pct / 100)
-    sl        := close * (1 - slPct / 100)
+    entry1    := close - atrVal * e1AtrMult
+    entry2    := close - atrVal * e2AtrMult
+    avgEntry  := (entry1 + entry2) / 2.0
+    slRaw      = math.min(swingLow - atrVal * 0.2, avgEntry - atrVal * slAtrMult)
+    risk       = math.max(avgEntry - slRaw, atrVal * 0.8)
+    sl        := avgEntry - risk
+    tp1       := avgEntry + risk * tp1RR
+    tp2       := avgEntry + risk * tp2RR
+    rrEst     := (tp1RR + tp2RR) / 2.0
 
 if shortCond
     lastDir   := "SHORT"
     lastScore := shortScore
-    entry1    := close * (1 + e1Pct / 100)
-    entry2    := close * (1 + e2Pct / 100)
-    tp1       := close * (1 - tp1Pct / 100)
-    tp2       := close * (1 - tp2Pct / 100)
-    sl        := close * (1 + slPct / 100)
+    entry1    := close + atrVal * e1AtrMult
+    entry2    := close + atrVal * e2AtrMult
+    avgEntry  := (entry1 + entry2) / 2.0
+    slRaw      = math.max(swingHigh + atrVal * 0.2, avgEntry + atrVal * slAtrMult)
+    risk       = math.max(slRaw - avgEntry, atrVal * 0.8)
+    sl        := avgEntry + risk
+    tp1       := avgEntry - risk * tp1RR
+    tp2       := avgEntry - risk * tp2RR
+    rrEst     := (tp1RR + tp2RR) / 2.0
 
 // Plot active levels
 plot(showLevels ? entry1 : na, "Entry 1", color=color.new(#22d3ee, 25), style=plot.style_linebr, linewidth=1)
@@ -104,17 +119,16 @@ plot(showLevels ? sl     : na, "SL",      color=color.new(#ea3943, 0),  style=pl
 // === DETAIL INFO PANEL ===
 var table panel = table.new(position.top_right, 2, 11, bgcolor=color.new(#0b0f17, 15), border_width=1, border_color=color.new(#253147, 0))
 if showTable and barstate.islast
-    dirColor   = lastDir == "LONG" ? #16c784 : lastDir == "SHORT" ? #ea3943 : #f0b90b
-    trendTxt   = trendBull ? "BULLISH" : "BEARISH"
-    trendCol   = trendBull ? #16c784 : #ea3943
-    macdTxt    = macdBull ? "BULLISH" : macdBear ? "BEARISH" : "NETRAL"
-    macdCol    = macdBull ? #16c784 : macdBear ? #ea3943 : #f0b90b
-    rsiZone    = rsiVal >= 70 ? " (OB)" : rsiVal <= 30 ? " (OS)" : ""
-    volTxt     = volStrong ? "KUAT" : "LEMAH"
-    volCol     = volStrong ? #16c784 : #94a3b8
-    avgTpPct   = (tp1Pct + tp2Pct) / 2.0
-    rrTxt      = "1 : " + str.tostring(avgTpPct / slPct, "#.2")
-    sigLabel   = lastDir + " (" + str.tostring(lastScore) + "/3)"
+    dirColor = lastDir == "LONG" ? #16c784 : lastDir == "SHORT" ? #ea3943 : #f0b90b
+    trendTxt = trendBull ? "BULLISH" : "BEARISH"
+    trendCol = trendBull ? #16c784 : #ea3943
+    macdTxt  = macdBull ? "BULLISH" : macdBear ? "BEARISH" : "NETRAL"
+    macdCol  = macdBull ? #16c784 : macdBear ? #ea3943 : #f0b90b
+    rsiZone  = rsiVal >= 70 ? " (OB)" : rsiVal <= 30 ? " (OS)" : ""
+    volTxt   = volStrong ? "KUAT" : "LEMAH"
+    volCol   = volStrong ? #16c784 : #94a3b8
+    rrTxt    = na(rrEst) ? "-" : "1 : " + str.tostring(rrEst, "#.2")
+    sigLabel = lastDir + " (" + str.tostring(lastScore) + "/3)"
 
     table.cell(panel, 0, 0,  "SINYAL",         text_color=color.gray, text_size=size.small)
     table.cell(panel, 1, 0,  sigLabel,         text_color=dirColor,   text_size=size.small)
