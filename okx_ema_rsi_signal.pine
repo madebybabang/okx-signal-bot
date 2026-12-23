@@ -1,5 +1,5 @@
 //@version=6
-indicator("OKX 2-Way Signal ULTRA (LONG / SHORT) — Multi-Confluence + ATR", overlay=true, max_labels_count=120)
+indicator("OKX 2-Way Signal ULTRA (LONG / SHORT) — ATR + BEP + Funding", overlay=true, max_labels_count=120)
 
 // === INPUTS: INDIKATOR ===
 emaFastLen  = input.int(9,   "EMA Cepat", minval=1)
@@ -20,12 +20,14 @@ useTrendFilter = input.bool(false, "Filter Wajib Searah EMA 200")
 useVwapFilter  = input.bool(false, "Filter Wajib Searah VWAP")
 onlyConfirmed  = input.bool(true,  "Sinyal Hanya Saat Candle Tutup (Anti-Repaint)")
 
-// === INPUTS: MANAJEMEN RISIKO (LIMIT + SPLIT ENTRY/TP) ===
-e1AtrMult = input.float(0.25, "Limit Entry 1 (x ATR)", step=0.05)
-e2AtrMult = input.float(0.75, "Limit Entry 2 (x ATR)", step=0.05)
-slAtrMult = input.float(1.50, "Jarak SL Minimal (x ATR)", step=0.1)
-tp1RR     = input.float(1.20, "TP 1 (R:R dari Avg Entry)", step=0.1)
-tp2RR     = input.float(2.20, "TP 2 (R:R dari Avg Entry)", step=0.1)
+// === INPUTS: MANAJEMEN RISIKO & FUNDING ===
+e1AtrMult       = input.float(0.25, "Limit Entry 1 (x ATR)", step=0.05)
+e2AtrMult       = input.float(0.75, "Limit Entry 2 (x ATR)", step=0.05)
+slAtrMult       = input.float(1.50, "Jarak SL Minimal (x ATR)", step=0.1)
+tp1RR           = input.float(1.20, "TP 1 (R:R dari Avg Entry)", step=0.1)
+tp2RR           = input.float(2.20, "TP 2 (R:R dari Avg Entry)", step=0.1)
+fundingHrs      = input.int(4,      "Interval Funding OKX (Jam)", options=[4, 8])
+fundingWarnMins = input.int(15,     "Peringatan Sebelum Funding (Menit)", minval=5, maxval=45)
 
 // === INPUTS: TAMPILAN ===
 showEma50  = input.bool(false, "Tampilkan Garis EMA 50")
@@ -71,7 +73,6 @@ plot(showEma200 ? emaTrend : na, "EMA 200", color=color.new(#94a3b8, 30), linewi
 plot(showVwap   ? vwapVal  : na, "VWAP",    color=color.new(#eab308, 35), linewidth=1, style=plot.style_circles)
 
 // === SIGNAL CONDITIONS (2-WAY) ===
-// Syarat dasar: EMA9 cross EMA21 + RSI tidak ekstrim + candle searah
 rawLong  = ta.crossover(emaFast, emaSlow)  and rsiVal < 68 and rsiVal > 40 and close > open
 rawShort = ta.crossunder(emaFast, emaSlow) and rsiVal > 32 and rsiVal < 60 and close < open
 
@@ -96,18 +97,22 @@ plotshape(aplusShort,  title="A+ SHORT",     style=shape.labeldown, location=loc
 plotshape(strongShort, title="STRONG SHORT", style=shape.labeldown, location=location.abovebar, color=color.new(#ea3943, 15), textcolor=color.white, text="SHORT ★",   size=size.small)
 plotshape(normalShort, title="SHORT",        style=shape.labeldown, location=location.abovebar, color=color.new(#ea3943, 40), textcolor=color.white, text="SHORT",     size=size.tiny)
 
-// === DYNAMIC ENTRY / TP / SL & LIVE STATUS TRACKER ===
+// === DYNAMIC ENTRY / TP / SL & AUTO BEP TRACKER ===
 var float entry1   = na
 var float entry2   = na
 var float avgEntry = na
 var float tp1      = na
 var float tp2      = na
 var float sl       = na
+var float slActive = na
 var float rrEst    = na
 var float slPctVal = na
 var string lastDir = "WAIT"
 var string status  = "MENUNGGU"
 var int lastScore  = 0
+var bool tp1HitEvt = false
+
+tp1HitEvt := false
 
 if longCond
     lastDir   := "LONG"
@@ -119,6 +124,7 @@ if longCond
     slRaw      = math.min(swingLow - atrVal * 0.2, avgEntry - atrVal * slAtrMult)
     risk       = math.max(avgEntry - slRaw, atrVal * 0.8)
     sl        := avgEntry - risk
+    slActive  := sl
     tp1       := avgEntry + risk * tp1RR
     tp2       := avgEntry + risk * tp2RR
     rrEst     := (tp1RR + tp2RR) / 2.0
@@ -133,38 +139,51 @@ else if shortCond
     slRaw      = math.max(swingHigh + atrVal * 0.2, avgEntry + atrVal * slAtrMult)
     risk       = math.max(slRaw - avgEntry, atrVal * 0.8)
     sl        := avgEntry + risk
+    slActive  := sl
     tp1       := avgEntry - risk * tp1RR
     tp2       := avgEntry - risk * tp2RR
     rrEst     := (tp1RR + tp2RR) / 2.0
     slPctVal  := (risk / avgEntry) * 100.0
-else if status == "AKTIF" or status == "TP 1 HIT"
+else if status == "AKTIF" or status == "TP 1 -> BEP"
     if lastDir == "LONG"
-        if low <= sl
-            status := "KENA SL"
+        if low <= slActive
+            status := status == "TP 1 -> BEP" ? "BEP EXIT" : "KENA SL"
         else if high >= tp2
             status := "TP 2 HIT"
-        else if high >= tp1
-            status := "TP 1 HIT"
+        else if high >= tp1 and status == "AKTIF"
+            status    := "TP 1 -> BEP"
+            slActive  := avgEntry
+            tp1HitEvt := true
     else if lastDir == "SHORT"
-        if high >= sl
-            status := "KENA SL"
+        if high >= slActive
+            status := status == "TP 1 -> BEP" ? "BEP EXIT" : "KENA SL"
         else if low <= tp2
             status := "TP 2 HIT"
-        else if low <= tp1
-            status := "TP 1 HIT"
+        else if low <= tp1 and status == "AKTIF"
+            status    := "TP 1 -> BEP"
+            slActive  := avgEntry
+            tp1HitEvt := true
 
-// Plot active levels
-plot(showLevels ? entry1 : na, "Entry 1", color=color.new(#22d3ee, 25), style=plot.style_linebr, linewidth=1)
-plot(showLevels ? entry2 : na, "Entry 2", color=color.new(#38bdf8, 45), style=plot.style_linebr, linewidth=1)
-plot(showLevels ? tp1    : na, "TP 1",    color=color.new(#16c784, 25), style=plot.style_linebr, linewidth=1)
-plot(showLevels ? tp2    : na, "TP 2",    color=color.new(#16c784, 0),  style=plot.style_linebr, linewidth=2)
-plot(showLevels ? sl     : na, "SL",      color=color.new(#ea3943, 0),  style=plot.style_linebr, linewidth=2)
+// Plot active levels (SL otomatis geser ke BEP setelah TP 1 HIT)
+plot(showLevels ? entry1   : na, "Entry 1", color=color.new(#22d3ee, 25), style=plot.style_linebr, linewidth=1)
+plot(showLevels ? entry2   : na, "Entry 2", color=color.new(#38bdf8, 45), style=plot.style_linebr, linewidth=1)
+plot(showLevels ? tp1      : na, "TP 1",    color=color.new(#16c784, 25), style=plot.style_linebr, linewidth=1)
+plot(showLevels ? tp2      : na, "TP 2",    color=color.new(#16c784, 0),  style=plot.style_linebr, linewidth=2)
+plot(showLevels ? slActive : na, "SL / BEP", color=status == "TP 1 -> BEP" ? color.new(#f0b90b, 0) : color.new(#ea3943, 0), style=plot.style_linebr, linewidth=2)
 
-// === DETAIL INFO PANEL (14 BARIS) ===
-var table panel = table.new(position.top_right, 2, 14, bgcolor=color.new(#0b0f17, 15), border_width=1, border_color=color.new(#253147, 0))
+// === FUNDING RATE COUNTDOWN (OKX UTC -> WIB) ===
+intervalMs    = fundingHrs * 3600 * 1000
+msToFunding   = intervalMs - (timenow % intervalMs)
+minsToFunding = int(math.floor(msToFunding / 60000))
+hrsLeft       = int(math.floor(minsToFunding / 60))
+minsLeft      = minsToFunding % 60
+isNearFunding = minsToFunding <= fundingWarnMins
+
+// === DETAIL INFO PANEL (15 BARIS) ===
+var table panel = table.new(position.top_right, 2, 15, bgcolor=color.new(#0b0f17, 15), border_width=1, border_color=color.new(#253147, 0))
 if showTable and barstate.islast
     dirColor  = lastDir == "LONG" ? #16c784 : lastDir == "SHORT" ? #ea3943 : #f0b90b
-    statColor = status == "TP 2 HIT" or status == "TP 1 HIT" ? #16c784 : status == "KENA SL" ? #ea3943 : #f0b90b
+    statColor = status == "TP 2 HIT" ? #16c784 : status == "TP 1 -> BEP" or status == "BEP EXIT" ? #f0b90b : status == "KENA SL" ? #ea3943 : #22d3ee
     trendTxt  = trendBull ? "BULLISH" : "BEARISH"
     trendCol  = trendBull ? #16c784 : #ea3943
     vwapTxt   = vwapBull ? "DI ATAS" : "DI BAWAH"
@@ -176,41 +195,48 @@ if showTable and barstate.islast
     volTxt    = volStrong ? "KUAT" : "LEMAH"
     volCol    = volStrong ? #16c784 : #94a3b8
     rsiZone   = rsiVal >= 70 ? " (OB)" : rsiVal <= 30 ? " (OS)" : ""
-    slTxt     = na(sl) ? "-" : str.tostring(sl, format.mintick) + " (-" + str.tostring(slPctVal, "#.2") + "%)"
+    slLabel   = status == "TP 1 -> BEP" ? "SL (BEP)" : "SL Wajib"
+    slTxt     = na(slActive) ? "-" : status == "TP 1 -> BEP" ? str.tostring(slActive, format.mintick) + " (BEP)" : str.tostring(slActive, format.mintick) + " (-" + str.tostring(slPctVal, "#.2") + "%)"
+    slCol     = status == "TP 1 -> BEP" ? #f0b90b : #ea3943
     rrTxt     = na(rrEst) ? "-" : "1 : " + str.tostring(rrEst, "#.2")
     sigLabel  = lastDir + " (" + str.tostring(lastScore) + "/5)"
+    fundTxt   = isNearFunding ? "⚠️ " + str.tostring(minsToFunding) + "m LAGI" : str.tostring(hrsLeft) + "j " + str.tostring(minsLeft) + "m"
+    fundCol   = isNearFunding ? #ef4444 : #16c784
 
     table.cell(panel, 0, 0,  "SINYAL",        text_color=color.gray, text_size=size.small)
     table.cell(panel, 1, 0,  sigLabel,        text_color=dirColor,   text_size=size.small)
     table.cell(panel, 0, 1,  "Status",        text_color=color.gray, text_size=size.small)
     table.cell(panel, 1, 1,  status,          text_color=statColor,  text_size=size.small)
-    table.cell(panel, 0, 2,  "Trend EMA200",  text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 2,  trendTxt,        text_color=trendCol,   text_size=size.small)
-    table.cell(panel, 0, 3,  "VWAP",          text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 3,  vwapTxt,         text_color=vwapCol,    text_size=size.small)
-    table.cell(panel, 0, 4,  "ADX (14)",      text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 4,  adxTxt,          text_color=adxCol,     text_size=size.small)
-    table.cell(panel, 0, 5,  "MACD",          text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 5,  macdTxt,         text_color=macdCol,    text_size=size.small)
-    table.cell(panel, 0, 6,  "Volume",        text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 6,  volTxt,          text_color=volCol,     text_size=size.small)
-    table.cell(panel, 0, 7,  "RSI (14)",      text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 7,  str.tostring(rsiVal, "#.1") + rsiZone, text_color=#a78bfa, text_size=size.small)
-    table.cell(panel, 0, 8,  "Entry 1 (50%)", text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 8,  na(entry1) ? "-" : str.tostring(entry1, format.mintick), text_color=#22d3ee, text_size=size.small)
-    table.cell(panel, 0, 9,  "Entry 2 (50%)", text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 9,  na(entry2) ? "-" : str.tostring(entry2, format.mintick), text_color=#38bdf8, text_size=size.small)
-    table.cell(panel, 0, 10, "TP 1 (50%)",    text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 10, na(tp1) ? "-" : str.tostring(tp1, format.mintick),       text_color=#16c784, text_size=size.small)
-    table.cell(panel, 0, 11, "TP 2 (50%)",    text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 11, na(tp2) ? "-" : str.tostring(tp2, format.mintick),       text_color=#16c784, text_size=size.small)
-    table.cell(panel, 0, 12, "SL Wajib",      text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 12, slTxt,           text_color=#ea3943,    text_size=size.small)
-    table.cell(panel, 0, 13, "Est. R:R",      text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 13, rrTxt,           text_color=#f0b90b,    text_size=size.small)
+    table.cell(panel, 0, 2,  "Funding",       text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 2,  fundTxt,         text_color=fundCol,    text_size=size.small)
+    table.cell(panel, 0, 3,  "Trend EMA200",  text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 3,  trendTxt,        text_color=trendCol,   text_size=size.small)
+    table.cell(panel, 0, 4,  "VWAP",          text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 4,  vwapTxt,         text_color=vwapCol,    text_size=size.small)
+    table.cell(panel, 0, 5,  "ADX (14)",      text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 5,  adxTxt,          text_color=adxCol,     text_size=size.small)
+    table.cell(panel, 0, 6,  "MACD",          text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 6,  macdTxt,         text_color=macdCol,    text_size=size.small)
+    table.cell(panel, 0, 7,  "Volume",        text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 7,  volTxt,          text_color=volCol,     text_size=size.small)
+    table.cell(panel, 0, 8,  "RSI (14)",      text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 8,  str.tostring(rsiVal, "#.1") + rsiZone, text_color=#a78bfa, text_size=size.small)
+    table.cell(panel, 0, 9,  "Entry 1 (50%)", text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 9,  na(entry1) ? "-" : str.tostring(entry1, format.mintick), text_color=#22d3ee, text_size=size.small)
+    table.cell(panel, 0, 10, "Entry 2 (50%)", text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 10, na(entry2) ? "-" : str.tostring(entry2, format.mintick), text_color=#38bdf8, text_size=size.small)
+    table.cell(panel, 0, 11, "TP 1 (50%)",    text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 11, na(tp1) ? "-" : str.tostring(tp1, format.mintick),       text_color=#16c784, text_size=size.small)
+    table.cell(panel, 0, 12, "TP 2 (50%)",    text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 12, na(tp2) ? "-" : str.tostring(tp2, format.mintick),       text_color=#16c784, text_size=size.small)
+    table.cell(panel, 0, 13, slLabel,         text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 13, slTxt,           text_color=slCol,      text_size=size.small)
+    table.cell(panel, 0, 14, "Est. R:R",      text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 14, rrTxt,           text_color=#f0b90b,    text_size=size.small)
 
 // === ALERTS ===
 alertcondition(longCond,   title="OKX LONG Signal",     message="🟢 LONG {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
 alertcondition(aplusLong,  title="OKX A+ LONG Signal",  message="🟢★★★ A+ LONG {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
 alertcondition(shortCond,  title="OKX SHORT Signal",    message="🔴 SHORT {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
 alertcondition(aplusShort, title="OKX A+ SHORT Signal", message="🔴★★★ A+ SHORT {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
+alertcondition(tp1HitEvt,  title="OKX TP 1 HIT (BEP)",  message="🟡 TP 1 HIT {{ticker}}! Amankan 50% & geser SL ke BEP.")
