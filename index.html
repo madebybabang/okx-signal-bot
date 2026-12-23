@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>OKX Signal Dashboard — LONG / SHORT</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #131a27;
+    --panel-2: #192233;
+    --border: #253147;
+    --text: #e6edf7;
+    --muted: #8b9bb4;
+    --long: #16c784;
+    --long-bg: rgba(22, 199, 132, 0.14);
+    --short: #ea3943;
+    --short-bg: rgba(234, 57, 67, 0.14);
+    --wait: #f0b90b;
+    --wait-bg: rgba(240, 185, 11, 0.14);
+    --ema9: #22d3ee;
+    --ema21: #f59e0b;
+    --rsi: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+    padding: 14px;
+    max-width: 960px;
+    margin: 0 auto;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--long);
+    box-shadow: 0 0 10px var(--long);
+  }
+  .dot.offline { background: var(--wait); box-shadow: 0 0 10px var(--wait); }
+  h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .sub { font-size: 12px; color: var(--muted); }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  select, input, button {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 13px;
+    outline: none;
+  }
+  select:focus, input:focus { border-color: var(--ema9); }
+  button {
+    cursor: pointer;
+    font-weight: 600;
+    transition: background 0.15s ease;
+  }
+  button:hover { background: var(--panel-2); }
+  button.primary {
+    background: #1f2b40;
+    border-color: #364a6e;
+  }
+  .signal-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    margin-bottom: 12px;
+  }
+  .signal-banner.LONG { background: var(--long-bg); border-color: rgba(22, 199, 132, 0.45); }
+  .signal-banner.SHORT { background: var(--short-bg); border-color: rgba(234, 57, 67, 0.45); }
+  .signal-banner.WAIT { background: var(--wait-bg); border-color: rgba(240, 185, 11, 0.35); }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+  }
+  .LONG .badge { color: var(--long); }
+  .SHORT .badge { color: var(--short); }
+  .WAIT .badge { color: var(--wait); }
+  .reason { font-size: 13px; color: var(--text); margin-top: 2px; }
+  .price-box { text-align: right; }
+  .price-main { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .price-sub { font-size: 12px; color: var(--muted); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .price-box { text-align: left; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .card .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .card .val { font-size: 16px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .card .val.green { color: var(--long); }
+  .card .val.red { color: var(--short); }
+  .card .val.cyan { color: var(--ema9); }
+  .card .val.orange { color: var(--ema21); }
+  .chart-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .chart-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+  canvas { width: 100%; display: block; border-radius: 8px; background: #0d131f; }
+  #priceChart { height: 290px; }
+  #rsiChart { height: 95px; margin-top: 8px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td {
+    padding: 9px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .pill.LONG { background: var(--long-bg); color: var(--long); }
+  .pill.SHORT { background: var(--short-bg); color: var(--short); }
+  .notice {
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-top: 10px;
+  }
+  .notice strong { color: var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div id="statusDot" class="dot"></div>
+    <div>
+      <h1>OKX Signal Dashboard</h1>
+      <div class="sub" id="statusText">Menghubungkan ke OKX public API...</div>
+    </div>
+  </div>
+  <div style="display:flex; gap:8px; align-items:center;">
+    <button id="refreshBtn" class="primary">Refresh</button>
+    <button id="autoBtn">Auto: ON</button>
+  </div>
+</header>
+
+<div class="controls">
+  <select id="pairSelect">
+    <option value="BTC-USDT">BTC-USDT</option>
+    <option value="ETH-USDT">ETH-USDT</option>
+    <option value="SOL-USDT">SOL-USDT</option>
+    <option value="XRP-USDT">XRP-USDT</option>
+    <option value="DOGE-USDT">DOGE-USDT</option>
+  </select>
+  <select id="tfSelect">
+    <option value="5m">5m</option>
+    <option value="15m" selected>15m</option>
+    <option value="1H">1H</option>
+    <option value="4H">4H</option>
+  </select>
+  <input id="capitalInput" type="number" value="300000" min="10000" step="10000" title="Modal dalam IDR" style="width:130px;" />
+  <span style="font-size:12px; color:var(--muted); align-self:center;">IDR Modal</span>
+</div>
+
+<div id="signalBanner" class="signal-banner WAIT">
+  <div>
+    <div class="badge" id="signalBadge">⏳ WAIT / NEUTRAL</div>
+    <div class="reason" id="signalReason">Memuat data candle dari OKX...</div>
+  </div>
+  <div class="price-box">
+    <div class="price-main" id="priceMain">—</div>
+    <div class="price-sub" id="priceSub">Pair · Timeframe</div>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <div class="label">Ref Take Profit (+4%)</div>
+    <div class="val green" id="tpVal">—</div>
+  </div>
+  <div class="card">
+    <div class="label">Ref Stop Loss (-2%)</div>
+    <div class="val red" id="slVal">—</div>
+  </div>
+  <div class="card">
+    <div class="label">EMA 9 / EMA 21</div>
+    <div class="val"><span class="cyan" id="ema9Val">—</span> / <span class="orange" id="ema21Val">—</span></div>
+  </div>
+  <div class="card">
+    <div class="label">Saran Posisi (50%)</div>
+    <div class="val" id="posVal">—</div>
+  </div>
+</div>
+
+<div class="chart-card">
+  <div class="chart-header">
+    <div class="legend">
+      <span><i class="swatch" style="background:var(--ema9)"></i> EMA 9</span>
+      <span><i class="swatch" style="background:var(--ema21)"></i> EMA 21</span>
+      <span><i class="swatch" style="background:var(--rsi)"></i> RSI 14</span>
+      <span style="color:var(--long)">▲ LONG</span>
+      <span style="color:var(--short)">▼ SHORT</span>
+    </div>
+    <div id="rsiReadout">RSI(14): —</div>
+  </div>
+  <canvas id="priceChart"></canvas>
+  <canvas id="rsiChart"></canvas>
+</div>
+
+<div class="chart-card">
+  <div class="chart-header">
+    <strong style="color:var(--text);">Riwayat Sinyal Terbaru (di chart ini)</strong>
+    <span id="sigCount">0 sinyal</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Waktu</th>
+          <th>Sinyal</th>
+          <th>Harga</th>
+          <th>RSI(14)</th>
+          <th>Ref TP (+4%)</th>
+          <th>Ref SL (-2%)</th>
+        </tr>
+      </thead>
+      <tbody id="signalTable">
+        <tr><td colspan="6" style="color:var(--muted);">Belum ada data.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="notice">
+  <strong>Catatan Modal Rp 300rb (~$18–19 USDT):</strong> Untuk akun <strong>Spot</strong> di OKX, gunakan sinyal <strong style="color:var(--long)">LONG/BUY</strong> untuk entry beli dan sinyal <strong style="color:var(--short)">SHORT/SELL</strong> untuk jual / amankan profit. Hindari leverage tinggi. Bukan saran finansial.
+</div>
+
+<script>
+const USDT_IDR = 16000;
+let autoRefresh = true;
+let timerId = null;
+
+const $ = (id) => document.getElementById(id);
+
+function fmtPrice(p) {
+  if (!Number.isFinite(p)) return "—";
+  if (p >= 1000) return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (p >= 1) return p.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 4 });
+  return p.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
+}
+
+function calcEMA(values, period) {
+  const out = new Array(values.length).fill(null);
+  if (values.length < period) return out;
+  const k = 2 / (period + 1);
+  let sum = 0;
+  for (let i = 0; i < period; i++) sum += values[i];
+  out[period - 1] = sum / period;
+  for (let i = period; i < values.length; i++) {
+    out[i] = values[i] * k + out[i - 1] * (1 - k);
+  }
+  return out;
+}
+
+function calcRSI(values, period = 14) {
+  const out = new Array(values.length).fill(null);
+  if (values.length <= period) return out;
+  let gains = 0, losses = 0;
+  for (let i = 1; i <= period; i++) {
+    const d = values[i] - values[i - 1];
+    if (d >= 0) gains += d; else losses -= d;
+  }
+  let avgGain = gains / period;
+  let avgLoss = losses / period;
+  out[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+  for (let i = period + 1; i < values.length; i++) {
+    const d = values[i] - values[i - 1];
+    const g = d > 0 ? d : 0;
+    const l = d < 0 ? -d : 0;
+    avgGain = (avgGain * (period - 1) + g) / period;
+    avgLoss = (avgLoss * (period - 1) + l) / period;
+    out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+  }
+  return out;
+}
+
+function generateDemoCandles(pair) {
+  const base = pair.startsWith("BTC") ? 96500 : pair.startsWith("ETH") ? 3350 : pair.startsWith("SOL") ? 192 : pair.startsWith("XRP") ? 2.25 : 0.34;
+  const candles = [];
+  let price = base;
+  const now = Date.now();
+  for (let i = 89; i >= 0; i--) {
+    const wave = Math.sin(i / 6) * 0.008 + (Math.random() - 0.5) * 0.012;
+    const open = price;
+    const close = open * (1 + wave);
+    const high = Math.max(open, close) * (1 + Math.random() * 0.006);
+    const low = Math.min(open, close) * (1 - Math.random() * 0.006);
+    candles.push({ ts: now - i * 15 * 60 * 1000, open, high, low, close });
+    price = close;
+  }
+  return candles;
+}
+
+async function fetchOKX(pair, bar) {
+  const url = `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(pair)}&bar=${encodeURIComponent(bar)}&limit=90`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = await res.json();
+  if (json.code !== "0" || !Array.isArray(json.data)) throw new Error(json.msg || "OKX error");
+  return json.data.map(r => ({
+    ts: Number(r[0]),
+    open: Number(r[1]),
+    high: Number(r[2]),
+    low: Number(r[3]),
+    close: Number(r[4])
+  })).reverse();
+}
+
+function detectSignals(candles, ema9, ema21, rsi) {
+  const signals = [];
+  for (let i = 22; i < candles.length; i++) {
+    if (ema9[i - 1] == null || ema21[i - 1] == null || ema9[i] == null || ema21[i] == null || rsi[i] == null) continue;
+    const up = ema9[i - 1] <= ema21[i - 1] && ema9[i] > ema21[i] && rsi[i] < 70;
+    const dn = ema9[i - 1] >= ema21[i - 1] && ema9[i] < ema21[i] && rsi[i] > 30;
+    if (up) signals.push({ idx: i, type: "LONG", ts: candles[i].ts, price: candles[i].close, rsi: rsi[i] });
+    else if (dn) signals.push({ idx: i, type: "SHORT", ts: candles[i].ts, price: candles[i].close, rsi: rsi[i] });
+  }
+  return signals;
+}
+
+function drawCharts(candles, ema9, ema21, rsi, signals) {
+  const dpr = window.devicePixelRatio || 1;
+  const pCanvas = $("priceChart");
+  const rCanvas = $("rsiChart");
+
+  const pw = pCanvas.clientWidth;
+  const ph = pCanvas.clientHeight;
+  pCanvas.width = pw * dpr;
+  pCanvas.height = ph * dpr;
+  const ctx = pCanvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  const padL = 10, padR = 66, padT = 18, padB = 18;
+  const plotW = pw - padL - padR;
+  const plotH = ph - padT - padB;
+
+  let minP = Infinity, maxP = -Infinity;
+  candles.forEach(c => { minP = Math.min(minP, c.low); maxP = Math.max(maxP, c.high); });
+  const range = (maxP - minP) || 1;
+  minP -= range * 0.08;
+  maxP += range * 0.08;
+
+  const yOf = (p) => padT + (1 - (p - minP) / (maxP - minP)) * plotH;
+  const stepX = plotW / candles.length;
+  const xOf = (i) => padL + i * stepX + stepX / 2;
+
+  ctx.clearRect(0, 0, pw, ph);
+
+  // grid
+  ctx.strokeStyle = "#1c273b";
+  ctx.lineWidth = 1;
+  ctx.fillStyle = "#6f82a0";
+  ctx.font = "11px sans-serif";
+  for (let g = 0; g <= 4; g++) {
+    const val = minP + (maxP - minP) * (g / 4);
+    const y = yOf(val);
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(pw - padR, y);
+    ctx.stroke();
+    ctx.fillText(fmtPrice(val), pw - padR + 6, y + 4);
+  }
+
+  // candles
+  const bodyW = Math.max(2, stepX * 0.58);
+  candles.forEach((c, i) => {
+    const x = xOf(i);
+    const isUp = c.close >= c.open;
+    const color = isUp ? "#16c784" : "#ea3943";
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, yOf(c.high));
+    ctx.lineTo(x, yOf(c.low));
+    ctx.stroke();
+    const top = yOf(Math.max(c.open, c.close));
+    const bot = yOf(Math.min(c.open, c.close));
+    ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1.5, bot - top));
+  });
+
+  // EMA lines
+  function drawLine(arr, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    let started = false;
+    arr.forEach((v, i) => {
+      if (v == null) return;
+      const x = xOf(i), y = yOf(v);
+      if (!started) { ctx.moveTo(x, y); started = true; }
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+  drawLine(ema9, "#22d3ee");
+  drawLine(ema21, "#f59e0b");
+
+  // Signal markers
+  signals.forEach(s => {
+    const x = xOf(s.idx);
+    const c = candles[s.idx];
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "center";
+    if (s.type === "LONG") {
+      const y = yOf(c.low) + 13;
+      ctx.fillStyle = "#16c784";
+      ctx.fillText("▲ L", x, y);
+    } else {
+      const y = yOf(c.high) - 6;
+      ctx.fillStyle = "#ea3943";
+      ctx.fillText("▼ S", x, y);
+    }
+  });
+  ctx.textAlign = "left";
+
+  // RSI chart
+  const rw = rCanvas.clientWidth;
+  const rh = rCanvas.clientHeight;
+  rCanvas.width = rw * dpr;
+  rCanvas.height = rh * dpr;
+  const rctx = rCanvas.getContext("2d");
+  rctx.scale(dpr, dpr);
+
+  const rTop = 10, rBot = 10, rH = rh - rTop - rBot;
+  const ryOf = (v) => rTop + (1 - v / 100) * rH;
+
+  rctx.setLineDash([4, 4]);
+  [70, 50, 30].forEach(lvl => {
+    const y = ryOf(lvl);
+    rctx.strokeStyle = lvl === 50 ? "#1f2a3e" : "#3a4a66";
+    rctx.beginPath();
+    rctx.moveTo(padL, y);
+    rctx.lineTo(rw - padR, y);
+    rctx.stroke();
+    rctx.fillStyle = "#6f82a0";
+    rctx.font = "10px sans-serif";
+    rctx.fillText(String(lvl), rw - padR + 8, y + 3);
+  });
+  rctx.setLineDash([]);
+
+  rctx.strokeStyle = "#a78bfa";
+  rctx.lineWidth = 1.6;
+  rctx.beginPath();
+  let rStart = false;
+  rsi.forEach((v, i) => {
+    if (v == null) return;
+    const x = xOf(i), y = ryOf(v);
+    if (!rStart) { rctx.moveTo(x, y); rStart = true; }
+    else rctx.lineTo(x, y);
+  });
+  rctx.stroke();
+}
+
+function render(pair, bar, candles, isLive) {
+  const closes = candles.map(c => c.close);
+  const ema9 = calcEMA(closes, 9);
+  const ema21 = calcEMA(closes, 21);
+  const rsi = calcRSI(closes, 14);
+  const signals = detectSignals(candles, ema9, ema21, rsi);
+
+  const last = candles[candles.length - 1];
+  const lastE9 = ema9[ema9.length - 1];
+  const lastE21 = ema21[ema21.length - 1];
+  const prevE9 = ema9[ema9.length - 2];
+  const prevE21 = ema21[ema21.length - 2];
+  const lastRSI = rsi[rsi.length - 1];
+
+  const capIdr = Math.max(0, Number($("capitalInput").value) || 300000);
+  const posUsdt = (capIdr / USDT_IDR) * 0.5;
+
+  let status = "WAIT";
+  let badge = "⏳ WAIT / NEUTRAL";
+  let reason = "Belum ada crossover baru — tunggu konfirmasi EMA 9 & EMA 21.";
+
+  if (prevE9 <= prevE21 && lastE9 > lastE21 && lastRSI < 70) {
+    status = "LONG"; badge = "🟢 LONG / BUY";
+    reason = "EMA 9 baru memotong ke atas EMA 21 & RSI belum overbought.";
+  } else if (prevE9 >= prevE21 && lastE9 < lastE21 && lastRSI > 30) {
+    status = "SHORT"; badge = "🔴 SHORT / SELL";
+    reason = "EMA 9 baru memotong ke bawah EMA 21 & RSI belum oversold.";
+  } else if (lastE9 > lastE21) {
+    status = "LONG"; badge = "🟢 BIAS LONG";
+    reason = "Trend jangka pendek bullish (EMA 9 di atas EMA 21).";
+  } else if (lastE9 < lastE21) {
+    status = "SHORT"; badge = "🔴 BIAS SHORT";
+    reason = "Trend jangka pendek bearish (EMA 9 di bawah EMA 21).";
+  }
+
+  const tp = status === "SHORT" ? last.close * 0.96 : last.close * 1.04;
+  const sl = status === "SHORT" ? last.close * 1.02 : last.close * 0.98;
+
+  $("signalBanner").className = `signal-banner ${status}`;
+  $("signalBadge").textContent = badge;
+  $("signalReason").textContent = reason;
+  $("priceMain").textContent = `${fmtPrice(last.close)} USDT`;
+  $("priceSub").textContent = `${pair} · ${bar} · ${isLive ? "Live OKX" : "Mode Demo"}`;
+  $("tpVal").textContent = fmtPrice(tp);
+  $("slVal").textContent = fmtPrice(sl);
+  $("ema9Val").textContent = fmtPrice(lastE9);
+  $("ema21Val").textContent = fmtPrice(lastE21);
+  $("posVal").textContent = `~$${posUsdt.toFixed(2)} USDT`;
+  $("rsiReadout").textContent = `RSI(14): ${lastRSI ? lastRSI.toFixed(1) : "—"}`;
+
+  $("statusDot").className = isLive ? "dot" : "dot offline";
+  $("statusText").textContent = isLive
+    ? `Live dari OKX API · Update ${new Date().toLocaleTimeString("id-ID")}`
+    : `Mode Demo (akses API OKX diblokir browser/sandbox) · ${new Date().toLocaleTimeString("id-ID")}`;
+
+  drawCharts(candles, ema9, ema21, rsi, signals);
+
+  const recent = signals.slice().reverse().slice(0, 8);
+  $("sigCount").textContent = `${signals.length} sinyal`;
+  $("signalTable").innerHTML = recent.length
+    ? recent.map(s => {
+        const dt = new Date(s.ts).toLocaleString("id-ID", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+        const stp = s.type === "LONG" ? s.price * 1.04 : s.price * 0.96;
+        const ssl = s.type === "LONG" ? s.price * 0.98 : s.price * 1.02;
+        return `<tr>
+          <td>${dt}</td>
+          <td><span class="pill ${s.type}">${s.type === "LONG" ? "▲ LONG" : "▼ SHORT"}</span></td>
+          <td>${fmtPrice(s.price)}</td>
+          <td>${s.rsi.toFixed(1)}</td>
+          <td style="color:var(--long)">${fmtPrice(stp)}</td>
+          <td style="color:var(--short)">${fmtPrice(ssl)}</td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="6" style="color:var(--muted);">Belum ada crossover di 90 candle terakhir.</td></tr>`;
+}
+
+async function update() {
+  const pair = $("pairSelect").value;
+  const bar = $("tfSelect").value;
+  try {
+    const candles = await fetchOKX(pair, bar);
+    render(pair, bar, candles, true);
+  } catch (e) {
+    render(pair, bar, generateDemoCandles(pair), false);
+  }
+}
+
+$("pairSelect").addEventListener("change", update);
+$("tfSelect").addEventListener("change", update);
+$("capitalInput").addEventListener("change", update);
+$("refreshBtn").addEventListener("click", update);
+$("autoBtn").addEventListener("click", () => {
+  autoRefresh = !autoRefresh;
+  $("autoBtn").textContent = `Auto: ${autoRefresh ? "ON" : "OFF"}`;
+});
+window.addEventListener("resize", () => update());
+
+update();
+timerId = setInterval(() => { if (autoRefresh) update(); }, 30000);
+</script>
+</body>
+</html>
