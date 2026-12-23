@@ -11,6 +11,7 @@ volLen      = input.int(20, "Volume SMA Length", minval=5)
 useTrendFilter = input.bool(false, "Filter Wajib Searah EMA 200")
 useMacdFilter  = input.bool(false, "Filter Wajib Searah MACD")
 useVolFilter   = input.bool(false, "Filter Volume >= Rata-rata")
+onlyConfirmed  = input.bool(true,  "Sinyal Hanya Saat Candle Tutup (Anti-Repaint)")
 
 tp1Pct = input.float(2.2, "TP 1 (%)", step=0.1)
 tp2Pct = input.float(4.0, "TP 2 (%)", step=0.1)
@@ -44,8 +45,9 @@ plot(showEma200 ? emaTrend : na, "EMA 200", color=color.new(#94a3b8, 35), linewi
 rawLong  = ta.crossover(emaFast, emaSlow) and rsiVal < 70
 rawShort = ta.crossunder(emaFast, emaSlow) and rsiVal > 30
 
-longCond  = rawLong  and (not useTrendFilter or trendBull) and (not useMacdFilter or macdBull) and (not useVolFilter or volStrong)
-shortCond = rawShort and (not useTrendFilter or trendBear) and (not useMacdFilter or macdBear) and (not useVolFilter or volStrong)
+confirmOk = not onlyConfirmed or barstate.isconfirmed
+longCond  = confirmOk and rawLong  and (not useTrendFilter or trendBull) and (not useMacdFilter or macdBull) and (not useVolFilter or volStrong)
+shortCond = confirmOk and rawShort and (not useTrendFilter or trendBear) and (not useMacdFilter or macdBear) and (not useVolFilter or volStrong)
 
 // Hitung skor konfluensi (0-3: Trend EMA200, MACD, Volume)
 longScore  = (trendBull ? 1 : 0) + (macdBull ? 1 : 0) + (volStrong ? 1 : 0)
