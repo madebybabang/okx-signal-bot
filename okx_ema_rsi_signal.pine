@@ -1,78 +1,102 @@
 //@version=6
-indicator("OKX 2-Way Signal PRO (LONG / SHORT) — Dynamic ATR Entry/TP/SL", overlay=true, max_labels_count=100)
+indicator("OKX 2-Way Signal ULTRA (LONG / SHORT) — Multi-Confluence + ATR", overlay=true, max_labels_count=120)
 
-// === INPUTS ===
-emaFastLen  = input.int(9, "EMA Cepat", minval=1)
-emaSlowLen  = input.int(21, "EMA Lambat", minval=1)
-emaTrendLen = input.int(200, "EMA Trend Besar", minval=10)
-rsiLen      = input.int(14, "RSI Length", minval=1)
-volLen      = input.int(20, "Volume SMA Length", minval=5)
-atrLen      = input.int(14, "ATR Length", minval=5)
-swingLen    = input.int(8, "Swing High/Low Lookback", minval=3)
+// === INPUTS: INDIKATOR ===
+emaFastLen  = input.int(9,   "EMA Cepat", minval=1)
+emaSlowLen  = input.int(21,  "EMA Lambat", minval=1)
+emaMidLen   = input.int(50,  "EMA Menengah", minval=10)
+emaTrendLen = input.int(200, "EMA Trend Besar", minval=20)
+rsiLen      = input.int(14,  "RSI Length", minval=1)
+adxLen      = input.int(14,  "ADX Length", minval=5)
+adxMin      = input.float(18.0, "Minimal ADX (Anti-Sideways)", step=1.0)
+volLen      = input.int(20,  "Volume SMA Length", minval=5)
+atrLen      = input.int(14,  "ATR Length", minval=5)
+swingLen    = input.int(8,   "Swing High/Low Lookback", minval=3)
 
+// === INPUTS: FILTER AKURASI ===
+minScoreReq    = input.int(2, "Minimal Skor Konfluensi (0-5)", minval=0, maxval=5)
+useAdxFilter   = input.bool(true,  "Filter Anti-Sideways (ADX >= Min)")
 useTrendFilter = input.bool(false, "Filter Wajib Searah EMA 200")
-useMacdFilter  = input.bool(false, "Filter Wajib Searah MACD")
-useVolFilter   = input.bool(false, "Filter Volume >= Rata-rata")
+useVwapFilter  = input.bool(false, "Filter Wajib Searah VWAP")
 onlyConfirmed  = input.bool(true,  "Sinyal Hanya Saat Candle Tutup (Anti-Repaint)")
 
+// === INPUTS: MANAJEMEN RISIKO (LIMIT + SPLIT ENTRY/TP) ===
 e1AtrMult = input.float(0.25, "Limit Entry 1 (x ATR)", step=0.05)
 e2AtrMult = input.float(0.75, "Limit Entry 2 (x ATR)", step=0.05)
 slAtrMult = input.float(1.50, "Jarak SL Minimal (x ATR)", step=0.1)
 tp1RR     = input.float(1.20, "TP 1 (R:R dari Avg Entry)", step=0.1)
 tp2RR     = input.float(2.20, "TP 2 (R:R dari Avg Entry)", step=0.1)
 
-showEma200 = input.bool(true, "Tampilkan Garis EMA 200")
-showLevels = input.bool(true, "Tampilkan Garis Entry / TP / SL")
-showTable  = input.bool(true, "Tampilkan Panel Info Detail")
+// === INPUTS: TAMPILAN ===
+showEma50  = input.bool(false, "Tampilkan Garis EMA 50")
+showEma200 = input.bool(true,  "Tampilkan Garis EMA 200")
+showVwap   = input.bool(true,  "Tampilkan Garis VWAP")
+showLevels = input.bool(true,  "Tampilkan Garis Entry / TP / SL")
+showTable  = input.bool(true,  "Tampilkan Panel Info Detail")
 
-// === INDICATORS ===
+// === CALCULATIONS ===
 emaFast  = ta.ema(close, emaFastLen)
 emaSlow  = ta.ema(close, emaSlowLen)
+emaMid   = ta.ema(close, emaMidLen)
 emaTrend = ta.ema(close, emaTrendLen)
 rsiVal   = ta.rsi(close, rsiLen)
+vwapVal  = ta.vwap(hlc3)
+[diPlus, diMinus, adxVal] = ta.dmi(adxLen, adxLen)
 [macdLine, signalLine, macdHist] = ta.macd(close, 12, 26, 9)
 volSma   = ta.sma(volume, volLen)
 atrVal   = ta.atr(atrLen)
 swingLow  = ta.lowest(low, swingLen)
 swingHigh = ta.highest(high, swingLen)
 
+// === CONFLUENCE FACTORS ===
 trendBull = close > emaTrend
 trendBear = close < emaTrend
-macdBull  = macdLine > signalLine and macdHist >= 0
-macdBear  = macdLine < signalLine and macdHist <= 0
-volStrong = volume >= volSma
+adxOk     = adxVal >= adxMin
+diBull    = adxOk and diPlus > diMinus
+diBear    = adxOk and diMinus > diPlus
+vwapBull  = close > vwapVal
+vwapBear  = close < vwapVal
+macdBull  = macdLine > signalLine and macdHist >= macdHist[1]
+macdBear  = macdLine < signalLine and macdHist <= macdHist[1]
+volStrong = volume >= volSma * 1.1
 
-plot(emaFast, "EMA 9", color=color.new(#22d3ee, 0), linewidth=2)
+longScore  = (trendBull ? 1 : 0) + (diBull ? 1 : 0) + (vwapBull ? 1 : 0) + (macdBull ? 1 : 0) + (volStrong ? 1 : 0)
+shortScore = (trendBear ? 1 : 0) + (diBear ? 1 : 0) + (vwapBear ? 1 : 0) + (macdBear ? 1 : 0) + (volStrong ? 1 : 0)
+
+// === PLOT MOVING AVERAGES & VWAP ===
+plot(emaFast, "EMA 9",  color=color.new(#22d3ee, 0), linewidth=2)
 plot(emaSlow, "EMA 21", color=color.new(#f59e0b, 0), linewidth=2)
-plot(showEma200 ? emaTrend : na, "EMA 200", color=color.new(#94a3b8, 35), linewidth=2)
+plot(showEma50  ? emaMid   : na, "EMA 50",  color=color.new(#a78bfa, 40), linewidth=1)
+plot(showEma200 ? emaTrend : na, "EMA 200", color=color.new(#94a3b8, 30), linewidth=2)
+plot(showVwap   ? vwapVal  : na, "VWAP",    color=color.new(#eab308, 35), linewidth=1, style=plot.style_circles)
 
 // === SIGNAL CONDITIONS (2-WAY) ===
-rawLong  = ta.crossover(emaFast, emaSlow) and rsiVal < 70
-rawShort = ta.crossunder(emaFast, emaSlow) and rsiVal > 30
+// Syarat dasar: EMA9 cross EMA21 + RSI tidak ekstrim + candle searah
+rawLong  = ta.crossover(emaFast, emaSlow)  and rsiVal < 68 and rsiVal > 40 and close > open
+rawShort = ta.crossunder(emaFast, emaSlow) and rsiVal > 32 and rsiVal < 60 and close < open
 
 confirmOk = not onlyConfirmed or barstate.isconfirmed
-longCond  = confirmOk and rawLong  and (not useTrendFilter or trendBull) and (not useMacdFilter or macdBull) and (not useVolFilter or volStrong)
-shortCond = confirmOk and rawShort and (not useTrendFilter or trendBear) and (not useMacdFilter or macdBear) and (not useVolFilter or volStrong)
+longCond  = confirmOk and rawLong  and longScore  >= minScoreReq and (not useAdxFilter or adxOk) and (not useTrendFilter or trendBull) and (not useVwapFilter or vwapBull)
+shortCond = confirmOk and rawShort and shortScore >= minScoreReq and (not useAdxFilter or adxOk) and (not useTrendFilter or trendBear) and (not useVwapFilter or vwapBear)
 
-// Skor konfluensi (0-3: Trend EMA200, MACD, Volume)
-longScore  = (trendBull ? 1 : 0) + (macdBull ? 1 : 0) + (volStrong ? 1 : 0)
-shortScore = (trendBear ? 1 : 0) + (macdBear ? 1 : 0) + (volStrong ? 1 : 0)
+// Tier label berdasarkan skor konfluensi (0-5)
+aplusLong   = longCond  and longScore  >= 4
+strongLong  = longCond  and longScore  == 3
+normalLong  = longCond  and longScore  < 3
 
-strongLong  = longCond and longScore >= 2
-normalLong  = longCond and longScore < 2
-strongShort = shortCond and shortScore >= 2
-normalShort = shortCond and shortScore < 2
+aplusShort  = shortCond and shortScore >= 4
+strongShort = shortCond and shortScore == 3
+normalShort = shortCond and shortScore < 3
 
-plotshape(strongLong,  title="STRONG LONG",  style=shape.labelup,   location=location.belowbar,
-          color=color.new(#16c784, 0), textcolor=color.white, text="LONG ★",  size=size.normal)
-plotshape(normalLong,  title="LONG",         style=shape.labelup,   location=location.belowbar,
-          color=color.new(#16c784, 30), textcolor=color.white, text="LONG",   size=size.small)
-plotshape(strongShort, title="STRONG SHORT", style=shape.labeldown, location=location.abovebar,
-          color=color.new(#ea3943, 0), textcolor=color.white, text="SHORT ★", size=size.normal)
-plotshape(normalShort, title="SHORT",        style=shape.labeldown, location=location.abovebar,
-          color=color.new(#ea3943, 30), textcolor=color.white, text="SHORT",  size=size.small)
+plotshape(aplusLong,   title="A+ LONG",     style=shape.labelup,   location=location.belowbar, color=color.new(#10b981, 0),  textcolor=color.white, text="LONG ★★★",  size=size.normal)
+plotshape(strongLong,  title="STRONG LONG", style=shape.labelup,   location=location.belowbar, color=color.new(#16c784, 15), textcolor=color.white, text="LONG ★",    size=size.small)
+plotshape(normalLong,  title="LONG",        style=shape.labelup,   location=location.belowbar, color=color.new(#16c784, 40), textcolor=color.white, text="LONG",      size=size.tiny)
 
-// === DYNAMIC ENTRY / TP / SL BASED ON ATR & SWING ===
+plotshape(aplusShort,  title="A+ SHORT",     style=shape.labeldown, location=location.abovebar, color=color.new(#ef4444, 0),  textcolor=color.white, text="SHORT ★★★", size=size.normal)
+plotshape(strongShort, title="STRONG SHORT", style=shape.labeldown, location=location.abovebar, color=color.new(#ea3943, 15), textcolor=color.white, text="SHORT ★",   size=size.small)
+plotshape(normalShort, title="SHORT",        style=shape.labeldown, location=location.abovebar, color=color.new(#ea3943, 40), textcolor=color.white, text="SHORT",     size=size.tiny)
+
+// === DYNAMIC ENTRY / TP / SL & LIVE STATUS TRACKER ===
 var float entry1   = na
 var float entry2   = na
 var float avgEntry = na
@@ -80,12 +104,15 @@ var float tp1      = na
 var float tp2      = na
 var float sl       = na
 var float rrEst    = na
+var float slPctVal = na
 var string lastDir = "WAIT"
+var string status  = "MENUNGGU"
 var int lastScore  = 0
 
 if longCond
     lastDir   := "LONG"
     lastScore := longScore
+    status    := "AKTIF"
     entry1    := close - atrVal * e1AtrMult
     entry2    := close - atrVal * e2AtrMult
     avgEntry  := (entry1 + entry2) / 2.0
@@ -95,10 +122,11 @@ if longCond
     tp1       := avgEntry + risk * tp1RR
     tp2       := avgEntry + risk * tp2RR
     rrEst     := (tp1RR + tp2RR) / 2.0
-
-if shortCond
+    slPctVal  := (risk / avgEntry) * 100.0
+else if shortCond
     lastDir   := "SHORT"
     lastScore := shortScore
+    status    := "AKTIF"
     entry1    := close + atrVal * e1AtrMult
     entry2    := close + atrVal * e2AtrMult
     avgEntry  := (entry1 + entry2) / 2.0
@@ -108,6 +136,22 @@ if shortCond
     tp1       := avgEntry - risk * tp1RR
     tp2       := avgEntry - risk * tp2RR
     rrEst     := (tp1RR + tp2RR) / 2.0
+    slPctVal  := (risk / avgEntry) * 100.0
+else if status == "AKTIF" or status == "TP 1 HIT"
+    if lastDir == "LONG"
+        if low <= sl
+            status := "KENA SL"
+        else if high >= tp2
+            status := "TP 2 HIT"
+        else if high >= tp1
+            status := "TP 1 HIT"
+    else if lastDir == "SHORT"
+        if high >= sl
+            status := "KENA SL"
+        else if low <= tp2
+            status := "TP 2 HIT"
+        else if low <= tp1
+            status := "TP 1 HIT"
 
 // Plot active levels
 plot(showLevels ? entry1 : na, "Entry 1", color=color.new(#22d3ee, 25), style=plot.style_linebr, linewidth=1)
@@ -116,45 +160,57 @@ plot(showLevels ? tp1    : na, "TP 1",    color=color.new(#16c784, 25), style=pl
 plot(showLevels ? tp2    : na, "TP 2",    color=color.new(#16c784, 0),  style=plot.style_linebr, linewidth=2)
 plot(showLevels ? sl     : na, "SL",      color=color.new(#ea3943, 0),  style=plot.style_linebr, linewidth=2)
 
-// === DETAIL INFO PANEL ===
-var table panel = table.new(position.top_right, 2, 11, bgcolor=color.new(#0b0f17, 15), border_width=1, border_color=color.new(#253147, 0))
+// === DETAIL INFO PANEL (14 BARIS) ===
+var table panel = table.new(position.top_right, 2, 14, bgcolor=color.new(#0b0f17, 15), border_width=1, border_color=color.new(#253147, 0))
 if showTable and barstate.islast
-    dirColor = lastDir == "LONG" ? #16c784 : lastDir == "SHORT" ? #ea3943 : #f0b90b
-    trendTxt = trendBull ? "BULLISH" : "BEARISH"
-    trendCol = trendBull ? #16c784 : #ea3943
-    macdTxt  = macdBull ? "BULLISH" : macdBear ? "BEARISH" : "NETRAL"
-    macdCol  = macdBull ? #16c784 : macdBear ? #ea3943 : #f0b90b
-    rsiZone  = rsiVal >= 70 ? " (OB)" : rsiVal <= 30 ? " (OS)" : ""
-    volTxt   = volStrong ? "KUAT" : "LEMAH"
-    volCol   = volStrong ? #16c784 : #94a3b8
-    rrTxt    = na(rrEst) ? "-" : "1 : " + str.tostring(rrEst, "#.2")
-    sigLabel = lastDir + " (" + str.tostring(lastScore) + "/3)"
+    dirColor  = lastDir == "LONG" ? #16c784 : lastDir == "SHORT" ? #ea3943 : #f0b90b
+    statColor = status == "TP 2 HIT" or status == "TP 1 HIT" ? #16c784 : status == "KENA SL" ? #ea3943 : #f0b90b
+    trendTxt  = trendBull ? "BULLISH" : "BEARISH"
+    trendCol  = trendBull ? #16c784 : #ea3943
+    vwapTxt   = vwapBull ? "DI ATAS" : "DI BAWAH"
+    vwapCol   = vwapBull ? #16c784 : #ea3943
+    adxTxt    = str.tostring(adxVal, "#.1") + (adxOk ? " (TREND)" : " (SIDEWAYS)")
+    adxCol    = adxOk ? #16c784 : #f0b90b
+    macdTxt   = macdBull ? "BULLISH" : macdBear ? "BEARISH" : "NETRAL"
+    macdCol   = macdBull ? #16c784 : macdBear ? #ea3943 : #f0b90b
+    volTxt    = volStrong ? "KUAT" : "LEMAH"
+    volCol    = volStrong ? #16c784 : #94a3b8
+    rsiZone   = rsiVal >= 70 ? " (OB)" : rsiVal <= 30 ? " (OS)" : ""
+    slTxt     = na(sl) ? "-" : str.tostring(sl, format.mintick) + " (-" + str.tostring(slPctVal, "#.2") + "%)"
+    rrTxt     = na(rrEst) ? "-" : "1 : " + str.tostring(rrEst, "#.2")
+    sigLabel  = lastDir + " (" + str.tostring(lastScore) + "/5)"
 
-    table.cell(panel, 0, 0,  "SINYAL",         text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 0,  sigLabel,         text_color=dirColor,   text_size=size.small)
-    table.cell(panel, 0, 1,  "Trend EMA200",   text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 1,  trendTxt,         text_color=trendCol,   text_size=size.small)
-    table.cell(panel, 0, 2,  "MACD",           text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 2,  macdTxt,          text_color=macdCol,    text_size=size.small)
-    table.cell(panel, 0, 3,  "Volume",         text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 3,  volTxt,           text_color=volCol,     text_size=size.small)
-    table.cell(panel, 0, 4,  "RSI (14)",       text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 4,  str.tostring(rsiVal, "#.1") + rsiZone, text_color=#a78bfa, text_size=size.small)
-    table.cell(panel, 0, 5,  "Entry 1 (50%)",  text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 5,  na(entry1) ? "-" : str.tostring(entry1, format.mintick), text_color=#22d3ee, text_size=size.small)
-    table.cell(panel, 0, 6,  "Entry 2 (50%)",  text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 6,  na(entry2) ? "-" : str.tostring(entry2, format.mintick), text_color=#38bdf8, text_size=size.small)
-    table.cell(panel, 0, 7,  "TP 1 (50%)",     text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 7,  na(tp1) ? "-" : str.tostring(tp1, format.mintick),       text_color=#16c784, text_size=size.small)
-    table.cell(panel, 0, 8,  "TP 2 (50%)",     text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 8,  na(tp2) ? "-" : str.tostring(tp2, format.mintick),       text_color=#16c784, text_size=size.small)
-    table.cell(panel, 0, 9,  "SL Wajib",       text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 9,  na(sl) ? "-" : str.tostring(sl, format.mintick),         text_color=#ea3943, text_size=size.small)
-    table.cell(panel, 0, 10, "Est. R:R",       text_color=color.gray, text_size=size.small)
-    table.cell(panel, 1, 10, rrTxt,            text_color=#f0b90b,    text_size=size.small)
+    table.cell(panel, 0, 0,  "SINYAL",        text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 0,  sigLabel,        text_color=dirColor,   text_size=size.small)
+    table.cell(panel, 0, 1,  "Status",        text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 1,  status,          text_color=statColor,  text_size=size.small)
+    table.cell(panel, 0, 2,  "Trend EMA200",  text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 2,  trendTxt,        text_color=trendCol,   text_size=size.small)
+    table.cell(panel, 0, 3,  "VWAP",          text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 3,  vwapTxt,         text_color=vwapCol,    text_size=size.small)
+    table.cell(panel, 0, 4,  "ADX (14)",      text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 4,  adxTxt,          text_color=adxCol,     text_size=size.small)
+    table.cell(panel, 0, 5,  "MACD",          text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 5,  macdTxt,         text_color=macdCol,    text_size=size.small)
+    table.cell(panel, 0, 6,  "Volume",        text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 6,  volTxt,          text_color=volCol,     text_size=size.small)
+    table.cell(panel, 0, 7,  "RSI (14)",      text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 7,  str.tostring(rsiVal, "#.1") + rsiZone, text_color=#a78bfa, text_size=size.small)
+    table.cell(panel, 0, 8,  "Entry 1 (50%)", text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 8,  na(entry1) ? "-" : str.tostring(entry1, format.mintick), text_color=#22d3ee, text_size=size.small)
+    table.cell(panel, 0, 9,  "Entry 2 (50%)", text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 9,  na(entry2) ? "-" : str.tostring(entry2, format.mintick), text_color=#38bdf8, text_size=size.small)
+    table.cell(panel, 0, 10, "TP 1 (50%)",    text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 10, na(tp1) ? "-" : str.tostring(tp1, format.mintick),       text_color=#16c784, text_size=size.small)
+    table.cell(panel, 0, 11, "TP 2 (50%)",    text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 11, na(tp2) ? "-" : str.tostring(tp2, format.mintick),       text_color=#16c784, text_size=size.small)
+    table.cell(panel, 0, 12, "SL Wajib",      text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 12, slTxt,           text_color=#ea3943,    text_size=size.small)
+    table.cell(panel, 0, 13, "Est. R:R",      text_color=color.gray, text_size=size.small)
+    table.cell(panel, 1, 13, rrTxt,           text_color=#f0b90b,    text_size=size.small)
 
 // === ALERTS ===
-alertcondition(longCond,    title="OKX LONG Signal",         message="🟢 LONG {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
-alertcondition(strongLong,  title="OKX STRONG LONG Signal",  message="🟢★ STRONG LONG {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
-alertcondition(shortCond,   title="OKX SHORT Signal",        message="🔴 SHORT {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
-alertcondition(strongShort, title="OKX STRONG SHORT Signal", message="🔴★ STRONG SHORT {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
+alertcondition(longCond,   title="OKX LONG Signal",     message="🟢 LONG {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
+alertcondition(aplusLong,  title="OKX A+ LONG Signal",  message="🟢★★★ A+ LONG {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
+alertcondition(shortCond,  title="OKX SHORT Signal",    message="🔴 SHORT {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
+alertcondition(aplusShort, title="OKX A+ SHORT Signal", message="🔴★★★ A+ SHORT {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
