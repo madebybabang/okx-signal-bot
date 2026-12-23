@@ -1,4 +1,4 @@
-//@version=5
+//@version=6
 indicator("OKX 2-Way Signal (LONG / SHORT) — EMA 9/21 + RSI 14", overlay=true, max_labels_count=100)
 
 // === INPUTS ===
