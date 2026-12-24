@@ -281,10 +281,9 @@ if showTable and barstate.islast
     fundCol   = not useFunding ? cMuted : cRed
 
     // Section 0: Status & Info
-    table.cell(panel, 0, 0,  "📌 STATUS & INFO",  text_color=hdrCol, text_size=size.small, text_halign=text.align_center)
-    table.cell(panel, 1, 0,  "",                  text_color=hdrCol, text_size=size.small)
+    table.cell(panel, 0, 0,  "📌 STATUS & INFO",  text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
+    table.cell(panel, 1, 0,  "",                  text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
     table.merge_cells(panel, 0, 0, 1, 0)
-    table.set_cell_bgcolor(panel, 0, 0, hdrBg)
 
     table.cell(panel, 0, 1,  "Sinyal",        text_color=lblCol, text_size=size.small)
     table.cell(panel, 1, 1,  sigLabel,        text_color=dirColor,   text_size=size.small)
@@ -294,10 +293,9 @@ if showTable and barstate.islast
     table.cell(panel, 1, 3,  fundTxt,         text_color=fundCol,    text_size=size.small)
 
     // Section 1: Confluence & Indicators
-    table.cell(panel, 0, 4,  "📊 KONFLUENSI TREN", text_color=hdrCol, text_size=size.small, text_halign=text.align_center)
-    table.cell(panel, 1, 4,  "",                   text_color=hdrCol, text_size=size.small)
+    table.cell(panel, 0, 4,  "📊 KONFLUENSI TREN", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
+    table.cell(panel, 1, 4,  "",                   text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
     table.merge_cells(panel, 0, 4, 1, 4)
-    table.set_cell_bgcolor(panel, 0, 4, hdrBg)
 
     table.cell(panel, 0, 5,  "Trend EMA200",  text_color=lblCol, text_size=size.small)
     table.cell(panel, 1, 5,  trendTxt,        text_color=trendCol,   text_size=size.small)
@@ -319,10 +317,9 @@ if showTable and barstate.islast
     table.cell(panel, 1, 13, atrTxt,          text_color=cMuted,     text_size=size.small)
 
     // Section 2: Levels & Risk
-    table.cell(panel, 0, 14, "🎯 LEVEL & MANAJEMEN RISIKO", text_color=hdrCol, text_size=size.small, text_halign=text.align_center)
-    table.cell(panel, 1, 14, "",                           text_color=hdrCol, text_size=size.small)
+    table.cell(panel, 0, 14, "🎯 LEVEL & MANAJEMEN RISIKO", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
+    table.cell(panel, 1, 14, "",                           text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
     table.merge_cells(panel, 0, 14, 1, 14)
-    table.set_cell_bgcolor(panel, 0, 14, hdrBg)
 
     table.cell(panel, 0, 15, "Entry 1 (50%)", text_color=lblCol, text_size=size.small)
     table.cell(panel, 1, 15, na(entry1) ? "-" : str.tostring(entry1, format.mintick), text_color=cCyan, text_size=size.small)
