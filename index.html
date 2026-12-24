@@ -3,11 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-<<<<<<< HEAD
 <title>Universal OKX Signal Dashboard — Dynamic ATR & Confluence</title>
-=======
-<title>OKX Signal Dashboard — LONG / SHORT</title>
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
 <style>
   :root {
     --bg: #0b0f17;
@@ -24,10 +20,7 @@
     --wait-bg: rgba(240, 185, 11, 0.14);
     --ema9: #22d3ee;
     --ema21: #f59e0b;
-<<<<<<< HEAD
     --ema200: #94a3b8;
-=======
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
     --rsi: #a78bfa;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -37,11 +30,7 @@
     color: var(--text);
     line-height: 1.45;
     padding: 14px;
-<<<<<<< HEAD
     max-width: 1020px;
-=======
-    max-width: 960px;
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
     margin: 0 auto;
   }
   header {
@@ -66,10 +55,7 @@
     flex-wrap: wrap;
     gap: 8px;
     margin-bottom: 12px;
-<<<<<<< HEAD
     align-items: center;
-=======
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
   }
   select, input, button {
     background: var(--panel);
@@ -138,11 +124,7 @@
     padding: 12px;
   }
   .card .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-<<<<<<< HEAD
   .card .val { font-size: 15px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
-=======
-  .card .val { font-size: 16px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
   .card .val.green { color: var(--long); }
   .card .val.red { color: var(--short); }
   .card .val.cyan { color: var(--ema9); }
@@ -206,11 +188,7 @@
   <div class="brand">
     <div id="statusDot" class="dot"></div>
     <div>
-<<<<<<< HEAD
       <h1>Universal OKX Signal Dashboard</h1>
-=======
-      <h1>OKX Signal Dashboard</h1>
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
       <div class="sub" id="statusText">Menghubungkan ke OKX public API...</div>
     </div>
   </div>
@@ -221,7 +199,6 @@
 </header>
 
 <div class="controls">
-<<<<<<< HEAD
   <input id="pairInput" list="pairPresets" value="BTC-USDT" placeholder="Ketik Pair (misal: SOL-USDT)" style="width:170px;" />
   <datalist id="pairPresets">
     <option value="BTC-USDT"></option>
@@ -234,32 +211,18 @@
     <option value="SOL-USDT-SWAP"></option>
   </datalist>
 
-=======
-  <select id="pairSelect">
-    <option value="BTC-USDT">BTC-USDT</option>
-    <option value="ETH-USDT">ETH-USDT</option>
-    <option value="SOL-USDT">SOL-USDT</option>
-    <option value="XRP-USDT">XRP-USDT</option>
-    <option value="DOGE-USDT">DOGE-USDT</option>
-  </select>
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
   <select id="tfSelect">
     <option value="5m">5m</option>
     <option value="15m" selected>15m</option>
     <option value="1H">1H</option>
     <option value="4H">4H</option>
   </select>
-<<<<<<< HEAD
 
   <input id="capitalInput" type="number" value="15.06" min="1" step="5" title="Modal dalam USDT" style="width:100px;" />
   <span style="font-size:12px; color:var(--muted); align-self:center;">Modal USDT</span>
 
   <input id="allocInput" type="number" value="35" min="5" max="100" step="5" title="Alokasi % per posisi" style="width:75px;" />
   <span style="font-size:12px; color:var(--muted); align-self:center;">% Per Trade</span>
-=======
-  <input id="capitalInput" type="number" value="300000" min="10000" step="10000" title="Modal dalam IDR" style="width:130px;" />
-  <span style="font-size:12px; color:var(--muted); align-self:center;">IDR Modal</span>
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
 </div>
 
 <div id="signalBanner" class="signal-banner WAIT">
@@ -275,7 +238,6 @@
 
 <div class="grid">
   <div class="card">
-<<<<<<< HEAD
     <div class="label">Entry 1 / Entry 2 (Dynamic ATR)</div>
     <div class="val cyan" id="entryVal">—</div>
   </div>
@@ -289,21 +251,6 @@
   </div>
   <div class="card">
     <div class="label">Posisi (50% / 50%)</div>
-=======
-    <div class="label">Ref Take Profit (+4%)</div>
-    <div class="val green" id="tpVal">—</div>
-  </div>
-  <div class="card">
-    <div class="label">Ref Stop Loss (-2%)</div>
-    <div class="val red" id="slVal">—</div>
-  </div>
-  <div class="card">
-    <div class="label">EMA 9 / EMA 21</div>
-    <div class="val"><span class="cyan" id="ema9Val">—</span> / <span class="orange" id="ema21Val">—</span></div>
-  </div>
-  <div class="card">
-    <div class="label">Saran Posisi (50%)</div>
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
     <div class="val" id="posVal">—</div>
   </div>
 </div>
@@ -313,19 +260,12 @@
     <div class="legend">
       <span><i class="swatch" style="background:var(--ema9)"></i> EMA 9</span>
       <span><i class="swatch" style="background:var(--ema21)"></i> EMA 21</span>
-<<<<<<< HEAD
       <span><i class="swatch" style="background:var(--ema200)"></i> EMA 200</span>
-=======
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
       <span><i class="swatch" style="background:var(--rsi)"></i> RSI 14</span>
       <span style="color:var(--long)">▲ LONG</span>
       <span style="color:var(--short)">▼ SHORT</span>
     </div>
-<<<<<<< HEAD
     <div id="rsiReadout">RSI(14): — | ATR(14): —</div>
-=======
-    <div id="rsiReadout">RSI(14): —</div>
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
   </div>
   <canvas id="priceChart"></canvas>
   <canvas id="rsiChart"></canvas>
@@ -342,7 +282,6 @@
         <tr>
           <th>Waktu</th>
           <th>Sinyal</th>
-<<<<<<< HEAD
           <th>Skor</th>
           <th>Harga</th>
           <th>RSI(14)</th>
@@ -353,34 +292,16 @@
       </thead>
       <tbody id="signalTable">
         <tr><td colspan="8" style="color:var(--muted);">Belum ada data.</td></tr>
-=======
-          <th>Harga</th>
-          <th>RSI(14)</th>
-          <th>Ref TP (+4%)</th>
-          <th>Ref SL (-2%)</th>
-        </tr>
-      </thead>
-      <tbody id="signalTable">
-        <tr><td colspan="6" style="color:var(--muted);">Belum ada data.</td></tr>
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
       </tbody>
     </table>
   </div>
 </div>
 
 <div class="notice">
-<<<<<<< HEAD
   <strong>💡 Petunjuk Trading Universal:</strong> Gunakan <strong>Limit Order</strong> dengan split entry 2x (50% / 50%) dan split TP 2x (50% / 50%). Setelah <strong>TP 1 HIT</strong>, geser Stop Loss (SL) otomatis ke <strong>BEP (Break-Even Price)</strong>. Disiplin maksimal 2x terkena SL per hari.
 </div>
 
 <script>
-=======
-  <strong>Catatan Modal Rp 300rb (~$18–19 USDT):</strong> Untuk akun <strong>Spot</strong> di OKX, gunakan sinyal <strong style="color:var(--long)">LONG/BUY</strong> untuk entry beli dan sinyal <strong style="color:var(--short)">SHORT/SELL</strong> untuk jual / amankan profit. Hindari leverage tinggi. Bukan saran finansial.
-</div>
-
-<script>
-const USDT_IDR = 16000;
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
 let autoRefresh = true;
 let timerId = null;
 
@@ -390,12 +311,8 @@ function fmtPrice(p) {
   if (!Number.isFinite(p)) return "—";
   if (p >= 1000) return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (p >= 1) return p.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 4 });
-<<<<<<< HEAD
   if (p >= 0.01) return p.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 5 });
   return p.toLocaleString("en-US", { minimumFractionDigits: 6, maximumFractionDigits: 8 });
-=======
-  return p.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
 }
 
 function calcEMA(values, period) {
@@ -433,7 +350,6 @@ function calcRSI(values, period = 14) {
   return out;
 }
 
-<<<<<<< HEAD
 function calcATR(candles, period = 14) {
   const out = new Array(candles.length).fill(null);
   if (candles.length <= period) return out;
@@ -460,14 +376,6 @@ function generateDemoCandles(pair) {
   let price = base;
   const now = Date.now();
   for (let i = 119; i >= 0; i--) {
-=======
-function generateDemoCandles(pair) {
-  const base = pair.startsWith("BTC") ? 96500 : pair.startsWith("ETH") ? 3350 : pair.startsWith("SOL") ? 192 : pair.startsWith("XRP") ? 2.25 : 0.34;
-  const candles = [];
-  let price = base;
-  const now = Date.now();
-  for (let i = 89; i >= 0; i--) {
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
     const wave = Math.sin(i / 6) * 0.008 + (Math.random() - 0.5) * 0.012;
     const open = price;
     const close = open * (1 + wave);
@@ -480,11 +388,7 @@ function generateDemoCandles(pair) {
 }
 
 async function fetchOKX(pair, bar) {
-<<<<<<< HEAD
   const url = `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(pair)}&bar=${encodeURIComponent(bar)}&limit=120`;
-=======
-  const url = `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(pair)}&bar=${encodeURIComponent(bar)}&limit=90`;
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();
@@ -498,7 +402,6 @@ async function fetchOKX(pair, bar) {
   })).reverse();
 }
 
-<<<<<<< HEAD
 function detectSignals(candles, ema9, ema21, ema200, rsi, atr) {
   const signals = [];
   for (let i = 25; i < candles.length; i++) {
@@ -532,25 +435,11 @@ function detectSignals(candles, ema9, ema21, ema200, rsi, atr) {
       
       signals.push({ idx: i, type, score, ts: candles[i].ts, price: close, rsi: rsi[i], e1, e2, tp1, tp2, sl });
     }
-=======
-function detectSignals(candles, ema9, ema21, rsi) {
-  const signals = [];
-  for (let i = 22; i < candles.length; i++) {
-    if (ema9[i - 1] == null || ema21[i - 1] == null || ema9[i] == null || ema21[i] == null || rsi[i] == null) continue;
-    const up = ema9[i - 1] <= ema21[i - 1] && ema9[i] > ema21[i] && rsi[i] < 70;
-    const dn = ema9[i - 1] >= ema21[i - 1] && ema9[i] < ema21[i] && rsi[i] > 30;
-    if (up) signals.push({ idx: i, type: "LONG", ts: candles[i].ts, price: candles[i].close, rsi: rsi[i] });
-    else if (dn) signals.push({ idx: i, type: "SHORT", ts: candles[i].ts, price: candles[i].close, rsi: rsi[i] });
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
   }
   return signals;
 }
 
-<<<<<<< HEAD
 function drawCharts(candles, ema9, ema21, ema200, rsi, signals) {
-=======
-function drawCharts(candles, ema9, ema21, rsi, signals) {
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
   const dpr = window.devicePixelRatio || 1;
   const pCanvas = $("priceChart");
   const rCanvas = $("rsiChart");
@@ -562,11 +451,7 @@ function drawCharts(candles, ema9, ema21, rsi, signals) {
   const ctx = pCanvas.getContext("2d");
   ctx.scale(dpr, dpr);
 
-<<<<<<< HEAD
   const padL = 10, padR = 76, padT = 18, padB = 18;
-=======
-  const padL = 10, padR = 66, padT = 18, padB = 18;
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
   const plotW = pw - padL - padR;
   const plotH = ph - padT - padB;
 
@@ -615,15 +500,9 @@ function drawCharts(candles, ema9, ema21, rsi, signals) {
   });
 
   // EMA lines
-<<<<<<< HEAD
   function drawLine(arr, color, width = 1.8) {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
-=======
-  function drawLine(arr, color) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.8;
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
     ctx.beginPath();
     let started = false;
     arr.forEach((v, i) => {
@@ -634,14 +513,9 @@ function drawCharts(candles, ema9, ema21, rsi, signals) {
     });
     ctx.stroke();
   }
-<<<<<<< HEAD
   drawLine(ema9, "#22d3ee", 1.8);
   drawLine(ema21, "#f59e0b", 1.8);
   drawLine(ema200, "#94a3b8", 1.2);
-=======
-  drawLine(ema9, "#22d3ee");
-  drawLine(ema21, "#f59e0b");
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
 
   // Signal markers
   signals.forEach(s => {
@@ -652,19 +526,11 @@ function drawCharts(candles, ema9, ema21, rsi, signals) {
     if (s.type === "LONG") {
       const y = yOf(c.low) + 13;
       ctx.fillStyle = "#16c784";
-<<<<<<< HEAD
       ctx.fillText(s.score >= 4 ? "▲ L ★★★" : "▲ L", x, y);
     } else {
       const y = yOf(c.high) - 6;
       ctx.fillStyle = "#ea3943";
       ctx.fillText(s.score >= 4 ? "▼ S ★★★" : "▼ S", x, y);
-=======
-      ctx.fillText("▲ L", x, y);
-    } else {
-      const y = yOf(c.high) - 6;
-      ctx.fillStyle = "#ea3943";
-      ctx.fillText("▼ S", x, y);
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
     }
   });
   ctx.textAlign = "left";
@@ -711,7 +577,6 @@ function render(pair, bar, candles, isLive) {
   const closes = candles.map(c => c.close);
   const ema9 = calcEMA(closes, 9);
   const ema21 = calcEMA(closes, 21);
-<<<<<<< HEAD
   const ema200 = calcEMA(closes, 200);
   const rsi = calcRSI(closes, 14);
   const atr = calcATR(candles, 14);
@@ -730,26 +595,11 @@ function render(pair, bar, candles, isLive) {
   const allocPct = Math.min(100, Math.max(5, Number($("allocInput").value) || 35));
   const posUsdt = capUsdt * (allocPct / 100);
   const splitPos = (posUsdt / 2).toFixed(2);
-=======
-  const rsi = calcRSI(closes, 14);
-  const signals = detectSignals(candles, ema9, ema21, rsi);
-
-  const last = candles[candles.length - 1];
-  const lastE9 = ema9[ema9.length - 1];
-  const lastE21 = ema21[ema21.length - 1];
-  const prevE9 = ema9[ema9.length - 2];
-  const prevE21 = ema21[ema21.length - 2];
-  const lastRSI = rsi[rsi.length - 1];
-
-  const capIdr = Math.max(0, Number($("capitalInput").value) || 300000);
-  const posUsdt = (capIdr / USDT_IDR) * 0.5;
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
 
   let status = "WAIT";
   let badge = "⏳ WAIT / NEUTRAL";
   let reason = "Belum ada crossover baru — tunggu konfirmasi EMA 9 & EMA 21.";
 
-<<<<<<< HEAD
   if (prevE9 <= prevE21 && lastE9 > lastE21 && lastRSI < 68) {
     status = "LONG"; badge = "🟢 LONG / BUY";
     reason = "EMA 9 baru Golden Cross EMA 21 & RSI belum overbought.";
@@ -781,30 +631,11 @@ function render(pair, bar, candles, isLive) {
     tp1 = avgE + lastATR * 1.5 * 1.2;
     tp2 = avgE + lastATR * 1.5 * 2.2;
   }
-=======
-  if (prevE9 <= prevE21 && lastE9 > lastE21 && lastRSI < 70) {
-    status = "LONG"; badge = "🟢 LONG / BUY";
-    reason = "EMA 9 baru memotong ke atas EMA 21 & RSI belum overbought.";
-  } else if (prevE9 >= prevE21 && lastE9 < lastE21 && lastRSI > 30) {
-    status = "SHORT"; badge = "🔴 SHORT / SELL";
-    reason = "EMA 9 baru memotong ke bawah EMA 21 & RSI belum oversold.";
-  } else if (lastE9 > lastE21) {
-    status = "LONG"; badge = "🟢 BIAS LONG";
-    reason = "Trend jangka pendek bullish (EMA 9 di atas EMA 21).";
-  } else if (lastE9 < lastE21) {
-    status = "SHORT"; badge = "🔴 BIAS SHORT";
-    reason = "Trend jangka pendek bearish (EMA 9 di bawah EMA 21).";
-  }
-
-  const tp = status === "SHORT" ? last.close * 0.96 : last.close * 1.04;
-  const sl = status === "SHORT" ? last.close * 1.02 : last.close * 0.98;
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
 
   $("signalBanner").className = `signal-banner ${status}`;
   $("signalBadge").textContent = badge;
   $("signalReason").textContent = reason;
   $("priceMain").textContent = `${fmtPrice(last.close)} USDT`;
-<<<<<<< HEAD
   $("priceSub").textContent = `${pair.toUpperCase()} · ${bar} · ${isLive ? "Live OKX" : "Mode Demo"}`;
 
   $("entryVal").textContent = `${fmtPrice(e1)} / ${fmtPrice(e2)}`;
@@ -812,35 +643,19 @@ function render(pair, bar, candles, isLive) {
   $("slVal").textContent = fmtPrice(sl);
   $("posVal").textContent = `2x ~$${splitPos} USDT`;
   $("rsiReadout").textContent = `RSI(14): ${lastRSI.toFixed(1)} | ATR(14): ${fmtPrice(lastATR)}`;
-=======
-  $("priceSub").textContent = `${pair} · ${bar} · ${isLive ? "Live OKX" : "Mode Demo"}`;
-  $("tpVal").textContent = fmtPrice(tp);
-  $("slVal").textContent = fmtPrice(sl);
-  $("ema9Val").textContent = fmtPrice(lastE9);
-  $("ema21Val").textContent = fmtPrice(lastE21);
-  $("posVal").textContent = `~$${posUsdt.toFixed(2)} USDT`;
-  $("rsiReadout").textContent = `RSI(14): ${lastRSI ? lastRSI.toFixed(1) : "—"}`;
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
 
   $("statusDot").className = isLive ? "dot" : "dot offline";
   $("statusText").textContent = isLive
     ? `Live dari OKX API · Update ${new Date().toLocaleTimeString("id-ID")}`
-<<<<<<< HEAD
     : `Mode Demo (akses API OKX diblokir browser/CORS) · ${new Date().toLocaleTimeString("id-ID")}`;
 
   drawCharts(candles, ema9, ema21, ema200, rsi, signals);
-=======
-    : `Mode Demo (akses API OKX diblokir browser/sandbox) · ${new Date().toLocaleTimeString("id-ID")}`;
-
-  drawCharts(candles, ema9, ema21, rsi, signals);
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
 
   const recent = signals.slice().reverse().slice(0, 8);
   $("sigCount").textContent = `${signals.length} sinyal`;
   $("signalTable").innerHTML = recent.length
     ? recent.map(s => {
         const dt = new Date(s.ts).toLocaleString("id-ID", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
-<<<<<<< HEAD
         const scoreStar = s.score >= 4 ? "★★★ A+" : s.score === 3 ? "★ STRONG" : "NORMAL";
         return `<tr>
           <td>${dt}</td>
@@ -859,24 +674,6 @@ function render(pair, bar, candles, isLive) {
 async function update() {
   const rawPair = $("pairInput").value.trim() || "BTC-USDT";
   const pair = rawPair.toUpperCase();
-=======
-        const stp = s.type === "LONG" ? s.price * 1.04 : s.price * 0.96;
-        const ssl = s.type === "LONG" ? s.price * 0.98 : s.price * 1.02;
-        return `<tr>
-          <td>${dt}</td>
-          <td><span class="pill ${s.type}">${s.type === "LONG" ? "▲ LONG" : "▼ SHORT"}</span></td>
-          <td>${fmtPrice(s.price)}</td>
-          <td>${s.rsi.toFixed(1)}</td>
-          <td style="color:var(--long)">${fmtPrice(stp)}</td>
-          <td style="color:var(--short)">${fmtPrice(ssl)}</td>
-        </tr>`;
-      }).join("")
-    : `<tr><td colspan="6" style="color:var(--muted);">Belum ada crossover di 90 candle terakhir.</td></tr>`;
-}
-
-async function update() {
-  const pair = $("pairSelect").value;
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
   const bar = $("tfSelect").value;
   try {
     const candles = await fetchOKX(pair, bar);
@@ -886,16 +683,10 @@ async function update() {
   }
 }
 
-<<<<<<< HEAD
 $("pairInput").addEventListener("change", update);
 $("tfSelect").addEventListener("change", update);
 $("capitalInput").addEventListener("change", update);
 $("allocInput").addEventListener("change", update);
-=======
-$("pairSelect").addEventListener("change", update);
-$("tfSelect").addEventListener("change", update);
-$("capitalInput").addEventListener("change", update);
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
 $("refreshBtn").addEventListener("click", update);
 $("autoBtn").addEventListener("click", () => {
   autoRefresh = !autoRefresh;
@@ -907,8 +698,4 @@ update();
 timerId = setInterval(() => { if (autoRefresh) update(); }, 30000);
 </script>
 </body>
-<<<<<<< HEAD
 </html>
-=======
-</html>
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021

@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # OKX Universal Signal Bot & DegenView System (v3.0)
 
 Sistem sinyal trading **Universal 2-Arah (`LONG` / `SHORT`)** yang membaca data publik **OKX** (tanpa perlu API Key) dan dilengkapi indikator **Pine Script v6** serta **Web Dashboard** berbasis **Dynamic ATR(14) & Skor Konfluensi (0–5)**.
@@ -73,33 +72,3 @@ Jika ingin notifikasi Telegram:
 - **Eksekusi Wajib:** Selalu gunakan **Limit Order** (pecah Entry 50% / 50% & TP 50% / 50%). Setelah `TP 1 HIT`, geser SL ke **BEP (Avg Entry)**.
 - **Batas Rugi Harian:** Maksimal **2x kena SL/hari** — jika tercapai, berhenti dulu.
 - **Saldo Cadangan:** Jangan buka posisi kedua selama order utama masih aktif.
-=======
-# OKX Signal Bot (Modal 300rb Friendly)
-
-Bot sinyal crypto ringan berbasis Python yang membaca data harga publik dari **OKX** (tanpa perlu API key, tanpa risiko akses ke dana lu).
-
-## Strategi
-- **Indikator:** EMA(9) & EMA(21) crossover + filter RSI(14)
-- **BUY:** EMA9 memotong ke atas EMA21 dan RSI < 70
-- **SELL:** EMA9 memotong ke bawah EMA21 dan RSI > 30
-- **Referensi Risiko:** TP ~4% dan SL ~2% (rasio 1:2) — hanya sebagai acuan awal.
-
-## Cara Menjalankan
-1. Salin konfigurasi:
-   ```bash
-   cp .env.example .env
-   ```
-2. (Opsional) Jika mau notifikasi ke Telegram:
-   - Chat `@BotFather` di Telegram → buat bot → copy token ke `TELEGRAM_BOT_TOKEN`.
-   - Kirim pesan ke bot lu, lalu cek `chat_id` (misal lewat `@userinfobot`) → isi ke `TELEGRAM_CHAT_ID`.
-3. Jalankan bot (tanpa perlu `pip install`):
-   ```bash
-   python3 bot.py
-   ```
-
-## Catatan Penting untuk Modal Rp 300.000 (~$18–19 USDT)
-- **Main Spot saja dulu**, hindari futures/leverage tinggi karena modal kecil sangat cepat habis kena likuidasi dan fee.
-- **Jangan terlalu sering entry** di timeframe kecil (`1m`/`5m`) supaya profit tidak habis di fee trading. Timeframe `15m`–`1H` jauh lebih aman.
-- **Cek minimum order size** di OKX untuk tiap koin sebelum entry.
-- Selalu uji strategi dan disiplin pakai Stop Loss.
->>>>>>> 4269cac56b764366338c59ad8cb159d97a119021
