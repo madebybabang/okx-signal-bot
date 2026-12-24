@@ -211,8 +211,9 @@ else if status == "AKTIF" or status == "TP 1 -> BEP"
 isTradeOpen      = status == "AKTIF" or status == "TP 1 -> BEP"
 showActiveLevels = showLevels and (not hideClosedLevels or isTradeOpen)
 
-plot(showActiveLevels ? entry1   : na, "Entry 1", color=color.new(#0284c7, 25), style=plot.style_linebr, linewidth=1)
-plot(showActiveLevels ? entry2   : na, "Entry 2", color=color.new(#38bdf8, 40), style=plot.style_linebr, linewidth=1)
+pE1 = plot(showActiveLevels ? entry1   : na, "Entry 1", color=color.new(#0284c7, 25), style=plot.style_linebr, linewidth=1)
+pE2 = plot(showActiveLevels ? entry2   : na, "Entry 2", color=color.new(#38bdf8, 40), style=plot.style_linebr, linewidth=1)
+fill(pE1, pE2, color=showActiveLevels ? color.new(#0284c7, 88) : na, title="Zona Entry 1-2")
 plot(showActiveLevels ? tp1      : na, "TP 1",    color=color.new(#16c784, 25), style=plot.style_linebr, linewidth=1)
 plot(showActiveLevels ? tp2      : na, "TP 2",    color=color.new(#16c784, 0),  style=plot.style_linebr, linewidth=2)
 plot(showActiveLevels ? slActive : na, "SL / BEP", color=status == "TP 1 -> BEP" ? color.new(#f0b90b, 0) : color.new(#ea3943, 0), style=plot.style_linebr, linewidth=2)
@@ -230,7 +231,7 @@ isNearFunding = minsToFunding <= fundingWarnMins
 // ==========================================
 // DETAIL INFO PANEL (ADAPTIVE LIGHT / DARK - GROUPED)
 // ==========================================
-var table panel = table.new(position.top_right, 2, 21, border_width=1)
+var table panel = table.new(position.top_right, 2, 22, border_width=1)
 if showTable and barstate.islast
     isLight    = panelTheme == "Light"
     panelBg    = isLight ? color.new(#f8fafc, 5) : color.new(#0b0f17, 15)
@@ -268,9 +269,10 @@ if showTable and barstate.islast
     volCol    = volStrong ? cGreen : cMuted
     rsiZone   = rsiVal >= 70 ? " (OB)" : rsiVal <= 30 ? " (OS)" : ""
     atrTxt    = str.tostring(atrVal, format.mintick) + " (" + str.tostring(atrPct, "#.2") + "%)"
-    slLabel   = status == "TP 1 -> BEP" ? "SL (BEP)" : "SL Wajib"
-    slTxt     = na(slActive) ? "-" : status == "TP 1 -> BEP" ? str.tostring(slActive, format.mintick) + " (BEP)" : str.tostring(slActive, format.mintick) + " (-" + str.tostring(slPctVal, "#.2") + "%)"
-    slCol     = status == "TP 1 -> BEP" ? cAmber : cRed
+    isBepOn   = status == "TP 1 -> BEP" or status == "TP 2 HIT" or status == "BEP EXIT"
+    slLabel   = isBepOn ? "SL (BEP)" : "SL Wajib"
+    slTxt     = na(slActive) ? "-" : isBepOn ? str.tostring(slActive, format.mintick) + " (BEP)" : str.tostring(slActive, format.mintick) + " (-" + str.tostring(slPctVal, "#.2") + "%)"
+    slCol     = isBepOn ? cAmber : cRed
     tp1Pct    = na(tp1) or na(avgEntry) or avgEntry == 0 ? 0.0 : math.abs(tp1 - avgEntry) / avgEntry * 100.0
     tp2Pct    = na(tp2) or na(avgEntry) or avgEntry == 0 ? 0.0 : math.abs(tp2 - avgEntry) / avgEntry * 100.0
     tp1Txt    = na(tp1) ? "-" : str.tostring(tp1, format.mintick) + " (+" + str.tostring(tp1Pct, "#.2") + "%)"
@@ -280,59 +282,68 @@ if showTable and barstate.islast
     fundTxt   = not useFunding ? "OFF" : isNearFunding ? "⚠️ " + str.tostring(minsToFunding) + "m LAGI" : str.tostring(hrsLeft) + "j " + str.tostring(minsLeft) + "m"
     fundCol   = not useFunding ? cMuted : cRed
 
+    // Jarak harga sekarang ke target saat trade AKTIF
+    inEntryZone = not na(entry1) and not na(entry2) and close >= math.min(entry1, entry2) and close <= math.max(entry1, entry2)
+    distTp1     = na(tp1) or close == 0 ? 0.0 : math.abs(tp1 - close) / close * 100.0
+    distTp2     = na(tp2) or close == 0 ? 0.0 : math.abs(tp2 - close) / close * 100.0
+    progTxt     = status == "TP 2 HIT" ? "Selesai (TP 2)" : status == "KENA SL" ? "Selesai (SL)" : status == "BEP EXIT" ? "Selesai (BEP)" : status == "TP 1 -> BEP" ? "Menuju TP2 (" + str.tostring(distTp2, "#.2") + "%)" : status == "AKTIF" ? (inEntryZone ? "Di Zona Entry" : "Menuju TP1 (" + str.tostring(distTp1, "#.2") + "%)") : "-"
+    progCol     = status == "TP 2 HIT" ? cGreen : status == "KENA SL" ? cRed : status == "BEP EXIT" or status == "TP 1 -> BEP" ? cAmber : inEntryZone ? cBlue : cCyan
+
     // Section 0: Status & Info
     table.cell(panel, 0, 0,  "📌 STATUS & INFO",  text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
     table.cell(panel, 1, 0,  "",                  text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
     table.merge_cells(panel, 0, 0, 1, 0)
 
-    table.cell(panel, 0, 1,  "Sinyal",        text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 1,  sigLabel,        text_color=dirColor,   text_size=size.small)
-    table.cell(panel, 0, 2,  "Status Trade",  text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 2,  status,          text_color=statColor,  text_size=size.small)
-    table.cell(panel, 0, 3,  "Funding Rate",  text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 3,  fundTxt,         text_color=fundCol,    text_size=size.small)
+    table.cell(panel, 0, 1,  "Sinyal",        text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 1,  sigLabel,        text_color=dirColor,   text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 2,  "Status Trade",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 2,  status,          text_color=statColor,  text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 3,  "Jarak Target",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 3,  progTxt,         text_color=progCol,    text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 4,  "Funding Rate",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 4,  fundTxt,         text_color=fundCol,    text_size=size.small, text_halign=text.align_right)
 
     // Section 1: Confluence & Indicators
-    table.cell(panel, 0, 4,  "📊 KONFLUENSI TREN", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
-    table.cell(panel, 1, 4,  "",                   text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
-    table.merge_cells(panel, 0, 4, 1, 4)
+    table.cell(panel, 0, 5,  "📊 KONFLUENSI TREN", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
+    table.cell(panel, 1, 5,  "",                   text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
+    table.merge_cells(panel, 0, 5, 1, 5)
 
-    table.cell(panel, 0, 5,  "Trend EMA200",  text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 5,  trendTxt,        text_color=trendCol,   text_size=size.small)
-    table.cell(panel, 0, 6,  "MTF EMA200",    text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 6,  mtfTxt,          text_color=mtfCol,     text_size=size.small)
-    table.cell(panel, 0, 7,  "EMA Stack",     text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 7,  stackTxt,        text_color=stackCol,   text_size=size.small)
-    table.cell(panel, 0, 8,  "VWAP",          text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 8,  vwapTxt,         text_color=vwapCol,    text_size=size.small)
-    table.cell(panel, 0, 9,  "ADX (14)",      text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 9,  adxTxt,          text_color=adxCol,     text_size=size.small)
-    table.cell(panel, 0, 10, "MACD",          text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 10, macdTxt,         text_color=macdCol,    text_size=size.small)
-    table.cell(panel, 0, 11, "Volume (RVOL)", text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 11, volTxt,          text_color=volCol,     text_size=size.small)
-    table.cell(panel, 0, 12, "RSI (14)",      text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 12, str.tostring(rsiVal, "#.1") + rsiZone, text_color=cPurple, text_size=size.small)
-    table.cell(panel, 0, 13, "ATR (14)",      text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 13, atrTxt,          text_color=cMuted,     text_size=size.small)
+    table.cell(panel, 0, 6,  "Trend EMA200",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 6,  trendTxt,        text_color=trendCol,   text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 7,  "MTF EMA200",    text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 7,  mtfTxt,          text_color=mtfCol,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 8,  "EMA Stack",     text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 8,  stackTxt,        text_color=stackCol,   text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 9,  "VWAP",          text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 9,  vwapTxt,         text_color=vwapCol,    text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 10, "ADX (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 10, adxTxt,          text_color=adxCol,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 11, "MACD",          text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 11, macdTxt,         text_color=macdCol,    text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 12, "Volume (RVOL)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 12, volTxt,          text_color=volCol,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 13, "RSI (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 13, str.tostring(rsiVal, "#.1") + rsiZone, text_color=cPurple, text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 14, "ATR (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 14, atrTxt,          text_color=cMuted,     text_size=size.small, text_halign=text.align_right)
 
     // Section 2: Levels & Risk
-    table.cell(panel, 0, 14, "🎯 LEVEL & MANAJEMEN RISIKO", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
-    table.cell(panel, 1, 14, "",                           text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
-    table.merge_cells(panel, 0, 14, 1, 14)
+    table.cell(panel, 0, 15, "🎯 LEVEL & MANAJEMEN RISIKO", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
+    table.cell(panel, 1, 15, "",                           text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
+    table.merge_cells(panel, 0, 15, 1, 15)
 
-    table.cell(panel, 0, 15, "Entry 1 (50%)", text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 15, na(entry1) ? "-" : str.tostring(entry1, format.mintick), text_color=cCyan, text_size=size.small)
-    table.cell(panel, 0, 16, "Entry 2 (50%)", text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 16, na(entry2) ? "-" : str.tostring(entry2, format.mintick), text_color=cBlue, text_size=size.small)
-    table.cell(panel, 0, 17, "TP 1 (50%)",    text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 17, tp1Txt,          text_color=cGreen,     text_size=size.small)
-    table.cell(panel, 0, 18, "TP 2 (50%)",    text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 18, tp2Txt,          text_color=cGreen,     text_size=size.small)
-    table.cell(panel, 0, 19, slLabel,         text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 19, slTxt,           text_color=slCol,      text_size=size.small)
-    table.cell(panel, 0, 20, "Est. R:R",      text_color=lblCol, text_size=size.small)
-    table.cell(panel, 1, 20, rrTxt,           text_color=cAmber,     text_size=size.small)
+    table.cell(panel, 0, 16, "Entry 1 (50%)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 16, na(entry1) ? "-" : str.tostring(entry1, format.mintick), text_color=cCyan, text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 17, "Entry 2 (50%)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 17, na(entry2) ? "-" : str.tostring(entry2, format.mintick), text_color=cBlue, text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 18, "TP 1 (50%)",    text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 18, tp1Txt,          text_color=cGreen,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 19, "TP 2 (50%)",    text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 19, tp2Txt,          text_color=cGreen,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 20, slLabel,         text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 20, slTxt,           text_color=slCol,      text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 21, "Est. R:R",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 21, rrTxt,           text_color=cAmber,     text_size=size.small, text_halign=text.align_right)
 
 // ==========================================
 // UNIVERSAL ALERTS & WEBHOOK PAYLOADS
