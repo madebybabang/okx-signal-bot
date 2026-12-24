@@ -440,11 +440,11 @@ def evaluate_signal(
     star = ""
     reason = ""
 
-    if raw_long and long_score >= min_score_req and (not adx_ok or di_bull):
+    if raw_long and long_score >= min_score_req and trend_bull and (not adx_ok or di_bull):
         signal = "LONG"
         score = long_score
         reason = f"EMA9 Golden Cross EMA21 | Skor {score}/5"
-    elif raw_short and short_score >= min_score_req and (not adx_ok or di_bear):
+    elif raw_short and short_score >= min_score_req and trend_bear and (not adx_ok or di_bear):
         signal = "SHORT"
         score = short_score
         reason = f"EMA9 Death Cross EMA21 | Skor {score}/5"
