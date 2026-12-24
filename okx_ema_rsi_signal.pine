@@ -269,7 +269,7 @@ if showTable and barstate.islast
     volCol    = volStrong ? cGreen : cMuted
     rsiZone   = rsiVal >= 70 ? " (OB)" : rsiVal <= 30 ? " (OS)" : ""
     atrTxt    = str.tostring(atrVal, format.mintick) + " (" + str.tostring(atrPct, "#.2") + "%)"
-    isBepOn   = status == "TP 1 -> BEP" or status == "TP 2 HIT" or status == "BEP EXIT"
+    isBepOn   = status == "TP 1 -> BEP"
     slLabel   = isBepOn ? "SL (BEP)" : "SL Wajib"
     slTxt     = na(slActive) ? "-" : isBepOn ? str.tostring(slActive, format.mintick) + " (BEP)" : str.tostring(slActive, format.mintick) + " (-" + str.tostring(slPctVal, "#.2") + "%)"
     slCol     = isBepOn ? cAmber : cRed
