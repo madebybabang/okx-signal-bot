@@ -345,7 +345,7 @@ def evaluate_signal(
     min_score_req: int = 2,
     adx_min: float = 18.0,
     swing_len: int = 8,
-    e1_atr_mult: float = 0.50,
+    e1_atr_mult: float = 0.25,
     e2_atr_mult: float = 1.50,
     sl_atr_mult: float = 1.50,
     tp1_rr: float = 1.20,

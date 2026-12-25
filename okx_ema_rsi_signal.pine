@@ -34,7 +34,7 @@ onlyConfirmed  = input.bool(true,  "Sinyal Hanya Saat Candle Tutup (Anti-Repaint
 // 3. INPUTS: MANAJEMEN RISIKO & FUNDING
 // ==========================================
 grpRisk         = "MANAJEMEN RISIKO & FUNDING"
-e1AtrMult       = input.float(0.50, "Limit Entry 1 (x ATR)", step=0.05, group=grpRisk)
+e1AtrMult       = input.float(0.25, "Limit Entry 1 (x ATR)", step=0.05, group=grpRisk)
 e2AtrMult       = input.float(1.50, "Limit Entry 2 (x ATR)", step=0.05, group=grpRisk)
 slAtrMult       = input.float(1.50, "Jarak SL Minimal (x ATR)", step=0.1, group=grpRisk)
 tp1RR           = input.float(1.20, "TP 1 (R:R dari Avg Entry)", step=0.1, group=grpRisk)
