@@ -425,7 +425,13 @@
       <button class="tf-btn" data-tf="4H">4H</button>
     </div>
     <button id="refreshBtn" class="btn primary">↻ Refresh</button>
-    <button id="autoBtn" class="btn">Auto: ON</button>
+    <button id="autoBtn" class="btn">Auto: ON (20s)</button>
+    <select id="autoInterval" class="input" style="padding:6px 8px; font-size:12px;" title="Interval Auto Refresh">
+      <option value="10">10s</option>
+      <option value="20" selected>20s</option>
+      <option value="30">30s</option>
+      <option value="60">60s</option>
+    </select>
     <button id="installBtn" class="btn install hidden">⬇ Install App</button>
   </div>
 </header>
@@ -583,7 +589,9 @@ const state = {
   tf: localStorage.getItem("okx_tf") || "15m",
   market: localStorage.getItem("okx_market") || "SWAP",
   tab: "all",
-  auto: true,
+  auto: localStorage.getItem("okx_auto") !== "false",
+  autoSec: Number(localStorage.getItem("okx_auto_sec") || 20),
+  countdown: Number(localStorage.getItem("okx_auto_sec") || 20),
   tickers: [],
   scanResults: new Map(), // instId -> { dir, score, adx, rsi }
   favs: new Set(JSON.parse(localStorage.getItem("okx_favs") || '["BTC-USDT-SWAP","ETH-USDT-SWAP","SOL-USDT-SWAP"]')),
@@ -1255,12 +1263,34 @@ $("favBtn").addEventListener("click", () => {
   renderCoinList();
 });
 $("scanTopBtn").addEventListener("click", runQuickScan);
-$("refreshBtn").addEventListener("click", () => { loadAllTickers(); updateChart(); });
+$("refreshBtn").addEventListener("click", () => {
+  state.countdown = state.autoSec;
+  updateAutoLabel();
+  loadAllTickers();
+  updateChart();
+});
 $("pairInput").addEventListener("change", updateChart);
 ["capitalInput", "allocInput", "levInput"].forEach(id => $(id).addEventListener("change", updateChart));
+
+function updateAutoLabel() {
+  $("autoBtn").textContent = state.auto ? `Auto: ON (${state.countdown}s)` : "Auto: OFF";
+}
+
+$("autoInterval").value = String(state.autoSec);
+updateAutoLabel();
+
+$("autoInterval").addEventListener("change", (e) => {
+  state.autoSec = Number(e.target.value) || 20;
+  state.countdown = state.autoSec;
+  localStorage.setItem("okx_auto_sec", String(state.autoSec));
+  updateAutoLabel();
+});
+
 $("autoBtn").addEventListener("click", () => {
   state.auto = !state.auto;
-  $("autoBtn").textContent = `Auto: ${state.auto ? "ON" : "OFF"}`;
+  localStorage.setItem("okx_auto", String(state.auto));
+  state.countdown = state.autoSec;
+  updateAutoLabel();
 });
 
 function switchMobileView(view) {
@@ -1295,7 +1325,16 @@ window.addEventListener("resize", () => {
 document.querySelectorAll("#tfPills .tf-btn").forEach(b => b.classList.toggle("active", b.dataset.tf === state.tf));
 loadAllTickers();
 updateChart();
-setInterval(() => { if (state.auto) updateChart(); }, 20000);
+setInterval(() => {
+  if (!state.auto) return;
+  state.countdown -= 1;
+  if (state.countdown <= 0) {
+    state.countdown = state.autoSec;
+    loadAllTickers();
+    updateChart();
+  }
+  updateAutoLabel();
+}, 1000);
 </script>
 </body>
 </html>
