@@ -35,12 +35,12 @@ onlyConfirmed    = input.bool(true,  "Sinyal Hanya Saat Candle Tutup (Anti-Repai
 // ==========================================
 // 3. INPUTS: MODAL & LEVERAGE (FUTURES)
 // ==========================================
-grpPos           = "MODAL & LEVERAGE (FUTURES)"
-balanceUsdt      = input.float(8.13, "Saldo Modal (USDT, Rp 150rb ≈ 8.13)", step=0.5, minval=0.1, group=grpPos)
+grpPos           = "MODAL & LEVERAGE (OPSIONAL — 0 = UNIVERSAL)"
+balanceUsdt      = input.float(0.0,  "Saldo Modal (USDT, 0 = Universal % / ROE)", step=1.0, minval=0.0, group=grpPos)
 allocPct         = input.float(50.0, "Alokasi Margin per Trade (%)", step=5.0, minval=1.0, maxval=100.0, group=grpPos)
 leverageVal      = input.float(10.0, "Leverage Futures (x, 1 = Spot)", step=1.0, minval=1.0, maxval=125.0, group=grpPos)
 feeRtPct         = input.float(0.07, "Est. Fee Round-Trip OKX (%)", step=0.01, minval=0.0, group=grpPos)
-minProfitUsd     = input.float(2.00, "Target Profit Bersih Minimal ($)", step=0.25, minval=0.0, group=grpPos)
+minProfitUsd     = input.float(0.0,  "Target Profit Bersih Minimal ($, 0 = Nonaktif)", step=0.25, minval=0.0, group=grpPos)
 requireMinProfit = input.bool(false, "Skip Sinyal Jika Est. TP1+TP2 < Target ($)", group=grpPos)
 
 // ==========================================
@@ -89,10 +89,11 @@ atrOk     = atrPct >= minAtrPct
 swingLow  = ta.lowest(low, swingLen)
 swingHigh = ta.highest(high, swingLen)
 
-// Pre-calculate Futures position sizing & fee metrics
-totalMargin    = balanceUsdt * (allocPct / 100.0)
-notionalTotal  = totalMargin * leverageVal
-feeTotalUsd    = notionalTotal * (feeRtPct / 100.0)
+// Pre-calculate Futures position sizing & fee metrics (aktif hanya jika balanceUsdt > 0)
+useSizing      = balanceUsdt > 0
+totalMargin    = useSizing ? balanceUsdt * (allocPct / 100.0) : 0.0
+notionalTotal  = useSizing ? totalMargin * leverageVal : 0.0
+feeTotalUsd    = useSizing ? notionalTotal * (feeRtPct / 100.0) : 0.0
 liqDistPct     = leverageVal > 1.0 ? (95.0 / leverageVal) : 100.0
 
 // ==========================================
@@ -156,8 +157,8 @@ rawLong  = ta.crossover(emaFast, emaSlow)  and rsiVal < 68 and rsiVal > 40 and c
 rawShort = ta.crossunder(emaFast, emaSlow) and rsiVal > 32 and rsiVal < 60 and close < open
 
 confirmOk     = not onlyConfirmed or barstate.isconfirmed
-longProfitOk  = not requireMinProfit or candLongNet >= minProfitUsd
-shortProfitOk = not requireMinProfit or candShortNet >= minProfitUsd
+longProfitOk  = not requireMinProfit or not useSizing or minProfitUsd <= 0 or candLongNet >= minProfitUsd
+shortProfitOk = not requireMinProfit or not useSizing or minProfitUsd <= 0 or candShortNet >= minProfitUsd
 
 longCond  = confirmOk and cooldownOk and rawLong  and longScore  >= minScoreReq and (not useAdxFilter or adxOk) and (not useAtrFilter or atrOk) and (not useTrendFilter or trendBull) and (not useMtfFilter or mtfBull) and (not useVwapFilter or vwapBull) and longProfitOk
 shortCond = confirmOk and cooldownOk and rawShort and shortScore >= minScoreReq and (not useAdxFilter or adxOk) and (not useAtrFilter or atrOk) and (not useTrendFilter or trendBear) and (not useMtfFilter or mtfBear) and (not useVwapFilter or vwapBear) and shortProfitOk
@@ -330,12 +331,15 @@ if showTable and barstate.islast
     fundTxt   = not useFunding ? "OFF" : isNearFunding ? "⚠️ " + str.tostring(minsToFunding) + "m LAGI" : str.tostring(hrsLeft) + "j " + str.tostring(minsLeft) + "m"
     fundCol   = not useFunding ? cMuted : cRed
 
-    // Futures 10x sizing & profit target display
-    posInfoTxt   = "$" + str.tostring(balanceUsdt, "0.00") + " | " + str.tostring(leverageVal, "#") + "x ($" + str.tostring(notionalTotal, "0.00") + ")"
-    targetOk     = not na(estTpNet) and estTpNet >= minProfitUsd
-    tpNetTxt     = na(estTpNet) ? "-" : "+$" + str.tostring(estTpNet, "0.00") + (targetOk ? " (✅ ≥$" + str.tostring(minProfitUsd, "0.0") + ")" : " (⚠️ <$" + str.tostring(minProfitUsd, "0.0") + ")")
-    tpNetCol     = na(estTpNet) ? cMuted : targetOk ? cGreen : cAmber
-    slFeeTxt     = na(estSlLoss) ? "-" : "-$" + str.tostring(estSlLoss, "0.00") + " | Fee $" + str.tostring(feeTotalUsd, "0.000")
+    // Universal (% / ROE) atau Nominal USD jika balanceUsdt > 0
+    avgTpMovePct = (tp1Pct + tp2Pct) / 2.0
+    tpRoePct     = avgTpMovePct * leverageVal
+    slRoePct     = na(slPctVal) ? 0.0 : slPctVal * leverageVal
+    posInfoTxt   = useSizing ? "$" + str.tostring(balanceUsdt, "0.00") + " | " + str.tostring(leverageVal, "#") + "x ($" + str.tostring(notionalTotal, "0.00") + ")" : "Universal | " + str.tostring(leverageVal, "#") + "x"
+    targetOk     = useSizing and minProfitUsd > 0 and not na(estTpNet) and estTpNet >= minProfitUsd
+    tpNetTxt     = not useSizing ? (na(tp1) ? "-" : "+" + str.tostring(avgTpMovePct, "0.00") + "% (ROE +" + str.tostring(tpRoePct, "0.0") + "%)") : (na(estTpNet) ? "-" : "+$" + str.tostring(estTpNet, "0.00") + (minProfitUsd > 0 ? (targetOk ? " (✅ ≥$" + str.tostring(minProfitUsd, "0.0") + ")" : " (⚠️ <$" + str.tostring(minProfitUsd, "0.0") + ")") : ""))
+    tpNetCol     = not useSizing ? (na(tp1) ? cMuted : cGreen) : (na(estTpNet) ? cMuted : (minProfitUsd <= 0 or targetOk) ? cGreen : cAmber)
+    slFeeTxt     = not useSizing ? (na(slPctVal) ? "-" : "-" + str.tostring(slPctVal, "0.00") + "% (ROE -" + str.tostring(slRoePct, "0.0") + "%)") : (na(estSlLoss) ? "-" : "-$" + str.tostring(estSlLoss, "0.00") + " | Fee $" + str.tostring(feeTotalUsd, "0.000"))
 
     // Jarak harga sekarang ke target saat trade AKTIF
     inEntryZone = not na(entry1) and not na(entry2) and close >= math.min(entry1, entry2) and close <= math.max(entry1, entry2)
@@ -401,9 +405,9 @@ if showTable and barstate.islast
     table.cell(panel, 1, 21, rrTxt,           text_color=cAmber,     text_size=size.small, text_halign=text.align_right)
     table.cell(panel, 0, 22, "Modal / Lev",   text_color=lblCol, text_size=size.small, text_halign=text.align_left)
     table.cell(panel, 1, 22, posInfoTxt,      text_color=cBlue,      text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 23, "TP1+TP2 Net",   text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 0, 23, useSizing ? "TP1+TP2 Net" : "Avg TP / ROE", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
     table.cell(panel, 1, 23, tpNetTxt,        text_color=tpNetCol,   text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 24, "Est. SL / Fee", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 0, 24, useSizing ? "Est. SL / Fee" : "SL / ROE",   text_color=lblCol, text_size=size.small, text_halign=text.align_left)
     table.cell(panel, 1, 24, slFeeTxt,        text_color=cRed,       text_size=size.small, text_halign=text.align_right)
 
 // ==========================================
@@ -417,10 +421,10 @@ alertcondition(tp1HitEvt,  title="TP 1 HIT (BEP)",  message="🟡 TP 1 HIT {{tic
 
 // Dynamic alert() trigger with JSON Webhook payload (v3.2)
 if longCond
-    targetMetL = estTpNet >= minProfitUsd ? "true" : "false"
+    targetMetL = useSizing and minProfitUsd > 0 and estTpNet >= minProfitUsd ? "true" : "false"
     jsonMsg = '{"version":"3.2","ticker":"' + syminfo.ticker + '","action":"LONG","score":' + str.tostring(longScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "0.00") + ',"atr_pct":' + str.tostring(atrPct, "0.00") + ',"close":' + str.tostring(close) + ',"entry1":' + str.tostring(entry1) + ',"entry2":' + str.tostring(entry2) + ',"tp1":' + str.tostring(tp1) + ',"tp2":' + str.tostring(tp2) + ',"sl":' + str.tostring(sl) + ',"margin_usd":' + str.tostring(totalMargin, "0.00") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "0.00") + ',"est_sl_loss":' + str.tostring(estSlLoss, "0.00") + ',"target_met":' + targetMetL + '}'
     alert(jsonMsg, alert.freq_once_per_bar_close)
 else if shortCond
-    targetMetS = estTpNet >= minProfitUsd ? "true" : "false"
+    targetMetS = useSizing and minProfitUsd > 0 and estTpNet >= minProfitUsd ? "true" : "false"
     jsonMsg = '{"version":"3.2","ticker":"' + syminfo.ticker + '","action":"SHORT","score":' + str.tostring(shortScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "0.00") + ',"atr_pct":' + str.tostring(atrPct, "0.00") + ',"close":' + str.tostring(close) + ',"entry1":' + str.tostring(entry1) + ',"entry2":' + str.tostring(entry2) + ',"tp1":' + str.tostring(tp1) + ',"tp2":' + str.tostring(tp2) + ',"sl":' + str.tostring(sl) + ',"margin_usd":' + str.tostring(totalMargin, "0.00") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "0.00") + ',"est_sl_loss":' + str.tostring(estSlLoss, "0.00") + ',"target_met":' + targetMetS + '}'
     alert(jsonMsg, alert.freq_once_per_bar_close)

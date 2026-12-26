@@ -414,11 +414,11 @@ def evaluate_signal(
     inst_id: str,
     bar: str = "15m",
     htf_bar: str = "1H",
-    balance_usdt: float = 8.13,
+    balance_usdt: float = 0.0,
     alloc_pct: float = 50.0,
     leverage: float = 10.0,
     fee_rt_pct: float = 0.07,
-    min_profit_usd: float = 2.0,
+    min_profit_usd: float = 0.0,
     require_min_profit: bool = False,
     min_score_req: int = 4,
     adx_min: float = 18.0,
@@ -636,18 +636,13 @@ def evaluate_signal(
             fee_rt_pct=fee_rt_pct,
         )
 
-        if require_min_profit and pos["total_tp_net"] < min_profit_usd:
+        use_sizing = balance_usdt > 0
+        if require_min_profit and use_sizing and min_profit_usd > 0 and pos["total_tp_net"] < min_profit_usd:
             skip_msg = (
                 f"{term_summary} | [SKIP] Potensi TP bersih ${pos['total_tp_net']:.2f} "
                 f"< target ${min_profit_usd:.2f}"
             )
             return None, curr_ts, score, skip_msg
-
-        target_status = (
-            f"✅ TERCAPAI (≥ ${min_profit_usd:.2f})"
-            if pos["total_tp_net"] >= min_profit_usd
-            else f"⚠️ DI BAWAH TARGET (butuh ~2-3x trade atau setup lebih lebar)"
-        )
 
         liq_warning = ""
         if leverage > 1.0 and pos["sl_pct"] >= (pos["liq_dist_pct"] * 0.75):
@@ -657,26 +652,62 @@ def evaluate_signal(
             )
 
         lev_label = f"{leverage:g}x" if leverage > 1 else "SPOT 1x"
+        avg_tp_pct = (pos["tp1_pct"] + pos["tp2_pct"]) / 2.0
+        tp_roe_pct = avg_tp_pct * leverage
+        sl_roe_pct = pos["sl_pct"] * leverage
+
+        if use_sizing:
+            target_status = ""
+            if min_profit_usd > 0:
+                target_status = (
+                    f" — ✅ TERCAPAI (≥ ${min_profit_usd:.2f})"
+                    if pos["total_tp_net"] >= min_profit_usd
+                    else f" — ⚠️ DI BAWAH TARGET (< ${min_profit_usd:.2f})"
+                )
+            entry_section = (
+                f"• <b>Entry 1 (50%, -{e1_atr_mult:.2f}x ATR):</b> {fmt_price(entry1)} | Margin ~${pos['entry_margin_each']:.2f} (Pos ${pos['entry_notional_each']:.2f})\n"
+                f"• <b>Entry 2 (50%, -{e2_atr_mult:.2f}x ATR):</b> {fmt_price(entry2)} | Margin ~${pos['entry_margin_each']:.2f} (Pos ${pos['entry_notional_each']:.2f})\n"
+                f"• <b>Avg Entry (jika 2x terisi):</b> {fmt_price(avg_entry)} | Total Pos ${pos['notional_total']:.2f} ({lev_label})\n\n"
+            )
+            tp_section = (
+                f"<b>🎯 Target Profit (TP) & Est. Bersih (setelah fee ~{fee_rt_pct:.2f}%):</b>\n"
+                f"• <b>TP 1 (50%):</b> {fmt_price(tp1)} (+{pos['tp1_pct']:.2f}%) | Net ~${pos['tp1_net']:.2f}\n"
+                f"• <b>TP 2 (50%):</b> {fmt_price(tp2)} (+{pos['tp2_pct']:.2f}%) | Net ~${pos['tp2_net']:.2f}\n"
+                f"• <b>Total TP1+TP2 (2x entry terisi):</b> ~<b>${pos['total_tp_net']:.2f}</b>{target_status}\n"
+                f"• <b>Jika TP1 HIT lalu BEP:</b> ~${pos['tp1_bep_net']:.2f}\n"
+                f"<i>(Catatan: jika hanya Entry 1 yang terisi, profit & rugi ≈ 50% dari angka di atas)</i>\n\n"
+            )
+            sl_line = f"• <b>SL Wajib:</b> {fmt_price(sl)} (-{pos['sl_pct']:.2f}%) | Est. Rugi ~-${pos['sl_net_loss']:.2f}\n"
+            fee_line = f"• <b>Est. Fee Round-Trip:</b> ~${pos['fee_total']:.3f} | <b>R:R Est:</b> 1 : {rr_est:.2f}{liq_warning}\n\n"
+            footer_line = f"<i>Saldo: ${balance_usdt:.2f} | Margin/Trade: ${pos['total_margin']:.2f} ({alloc_pct:g}%) | {lev_label}\n"
+        else:
+            entry_section = (
+                f"• <b>Entry 1 (50%, -{e1_atr_mult:.2f}x ATR):</b> {fmt_price(entry1)}\n"
+                f"• <b>Entry 2 (50%, -{e2_atr_mult:.2f}x ATR):</b> {fmt_price(entry2)}\n"
+                f"• <b>Avg Entry (jika 2x terisi):</b> {fmt_price(avg_entry)} | Mode Universal ({lev_label})\n\n"
+            )
+            tp_section = (
+                f"<b>🎯 Target Profit (TP) & Est. ROE ({lev_label}):</b>\n"
+                f"• <b>TP 1 (50%):</b> {fmt_price(tp1)} (+{pos['tp1_pct']:.2f}% | ROE +{pos['tp1_pct'] * leverage:.1f}%)\n"
+                f"• <b>TP 2 (50%):</b> {fmt_price(tp2)} (+{pos['tp2_pct']:.2f}% | ROE +{pos['tp2_pct'] * leverage:.1f}%)\n"
+                f"• <b>Avg TP1+TP2:</b> +{avg_tp_pct:.2f}% (ROE +{tp_roe_pct:.1f}%)\n\n"
+            )
+            sl_line = f"• <b>SL Wajib:</b> {fmt_price(sl)} (-{pos['sl_pct']:.2f}% | ROE -{sl_roe_pct:.1f}%)\n"
+            fee_line = f"• <b>Est. Fee Round-Trip:</b> ~{fee_rt_pct:.2f}% dari notional | <b>R:R Est:</b> 1 : {rr_est:.2f}{liq_warning}\n\n"
+            footer_line = f"<i>Mode Universal (tanpa default modal — atur sendiri margin sesuai risiko) | {lev_label}\n"
 
         alert_msg = (
             f"<b>🚨 SINYAL {signal} {star} — {inst_id} ({bar} | HTF {htf_bar})</b>\n"
             f"<b>Konfluensi:</b> {score}/7 | {reason}\n"
             f"<b>Harga:</b> {fmt_price(curr_close)} | RSI: {curr_rsi:.1f} | ADX: {curr_adx:.1f} | RVOL: {rvol:.2f}x | ATR: {atr_pct:.2f}%\n\n"
-            f"<b>📋 Rencana LIMIT ORDER (Pecah 50% / 50% — Pine v3.1):</b>\n"
-            f"• <b>Entry 1 (50%, -{e1_atr_mult:.2f}x ATR):</b> {fmt_price(entry1)} | Margin ~${pos['entry_margin_each']:.2f} (Pos ${pos['entry_notional_each']:.2f})\n"
-            f"• <b>Entry 2 (50%, -{e2_atr_mult:.2f}x ATR):</b> {fmt_price(entry2)} | Margin ~${pos['entry_margin_each']:.2f} (Pos ${pos['entry_notional_each']:.2f})\n"
-            f"• <b>Avg Entry (jika 2x terisi):</b> {fmt_price(avg_entry)} | Total Pos ${pos['notional_total']:.2f} ({lev_label})\n\n"
-            f"<b>🎯 Target Profit (TP) & Est. Bersih (setelah fee ~{fee_rt_pct:.2f}%):</b>\n"
-            f"• <b>TP 1 (50%):</b> {fmt_price(tp1)} (+{pos['tp1_pct']:.2f}%) | Net ~${pos['tp1_net']:.2f}\n"
-            f"• <b>TP 2 (50%):</b> {fmt_price(tp2)} (+{pos['tp2_pct']:.2f}%) | Net ~${pos['tp2_net']:.2f}\n"
-            f"• <b>Total TP1+TP2 (2x entry terisi):</b> ~<b>${pos['total_tp_net']:.2f}</b> — {target_status}\n"
-            f"• <b>Jika TP1 HIT lalu BEP:</b> ~${pos['tp1_bep_net']:.2f}\n"
-            f"<i>(Catatan: jika hanya Entry 1 yang terisi, profit & rugi ≈ 50% dari angka di atas)</i>\n\n"
+            f"<b>📋 Rencana LIMIT ORDER (Pecah 50% / 50% — Pine v3.2):</b>\n"
+            f"{entry_section}"
+            f"{tp_section}"
             f"<b>🛡️ Manajemen Proteksi:</b>\n"
-            f"• <b>SL Wajib:</b> {fmt_price(sl)} (-{pos['sl_pct']:.2f}%) | Est. Rugi ~-${pos['sl_net_loss']:.2f}\n"
+            f"{sl_line}"
             f"• <b>Auto BEP:</b> Setelah TP 1 HIT, geser SL ke {fmt_price(avg_entry)}\n"
-            f"• <b>Est. Fee Round-Trip:</b> ~${pos['fee_total']:.3f} | <b>R:R Est:</b> 1 : {rr_est:.2f}{liq_warning}\n\n"
-            f"<i>Saldo: ${balance_usdt:.2f} | Margin/Trade: ${pos['total_margin']:.2f} ({alloc_pct:g}%) | {lev_label}\n"
+            f"{fee_line}"
+            f"{footer_line}"
             f"Waktu Candle: {ts_str}</i>"
         )
         return signal, curr_ts, score, alert_msg
@@ -727,8 +758,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--balance",
         type=float,
-        default=float(os.getenv("BALANCE_USDT", "8.13")),
-        help="Saldo modal acuan dalam USDT (Rp 150.000 ≈ 8.13 USDT)",
+        default=float(os.getenv("BALANCE_USDT", "0.0")),
+        help="Saldo modal opsional dalam USDT (0 = mode universal berbasis % dan ROE)",
     )
     parser.add_argument(
         "--alloc-pct",
@@ -751,8 +782,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--min-profit-usd",
         type=float,
-        default=float(os.getenv("MIN_PROFIT_USD", "2.0")),
-        help="Target profit bersih minimal dalam USDT untuk indikator status",
+        default=float(os.getenv("MIN_PROFIT_USD", "0.0")),
+        help="Target profit bersih minimal dalam USDT (0 = nonaktif / universal)",
     )
     parser.add_argument(
         "--require-min-profit",
@@ -852,9 +883,18 @@ def main() -> None:
     print("=" * 68)
     print(f"Pairs ({len(pairs)})      : {', '.join(pairs)}")
     print(f"Market / TF      : {args.inst_type} | LTF {args.timeframe} | MTF {args.htf} ({'ON' if not args.no_mtf else 'OFF'})")
-    print(f"Saldo & Leverage : ${args.balance:.2f} | Margin {args.alloc_pct:g}% (${margin_usd:.2f}) | {lev_eff:g}x (Pos ${pos_usd:.2f})")
+    if args.balance > 0:
+        saldo_line = f"${args.balance:.2f} | Margin {args.alloc_pct:g}% (${margin_usd:.2f}) | {lev_eff:g}x (Pos ${pos_usd:.2f})"
+    else:
+        saldo_line = f"UNIVERSAL (tanpa default modal, basis % & ROE) | {lev_eff:g}x"
+    target_line = (
+        f"Min ${args.min_profit_usd:.2f} (Strict: {'ON' if args.require_min_profit else 'OFF'}) | Fee RT: {args.fee_pct:.2f}%"
+        if (args.balance > 0 and args.min_profit_usd > 0)
+        else f"NONAKTIF (universal) | Fee RT: {args.fee_pct:.2f}%"
+    )
+    print(f"Saldo & Leverage : {saldo_line}")
     print(f"Split Entry Pine : E1 50% (0.25x ATR) | E2 50% (1.50x ATR) | SL 1.50x ATR")
-    print(f"Target Profit    : Min ${args.min_profit_usd:.2f} (Strict filter: {'ON' if args.require_min_profit else 'OFF'}) | Fee RT: {args.fee_pct:.2f}%")
+    print(f"Target Profit    : {target_line}")
     print(f"Filter Akurasi   : Skor >= {args.min_score}/7 | ADX >= {args.adx_min:g} | RVOL >= {args.rvol_min:.2f}x | ATR >= {args.min_atr_pct:.2f}%")
     print(f"Cooldown / Daily : {args.cooldown} candle | Maks SL harian: {args.daily_sl}x")
     print(f"Telegram Notif   : {'✅ AKTIF' if (tg_token and tg_chat_id) else '⚠️ NONAKTIF (Tampil di Terminal Saja)'}")

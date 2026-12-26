@@ -2,7 +2,7 @@
 
 Sistem sinyal trading **Universal 2-Arah (`LONG` / `SHORT`)** yang membaca data publik **OKX** (tanpa perlu API Key) dan sudah disinkronkan dengan indikator **Pine Script v6 (`v3.1 ULTRA`)** berbasis **Dynamic ATR(14), MTF EMA 200 & Skor Konfluensi (0–7)**.
 
-Default **`bot.py` & `.env.example`** sudah disiapkan untuk **OKX Futures (`SWAP`) Leverage `10x`**, modal acuan **Rp 150.000 (`~$9.30 USDT`)**, **pecah Entry 50% / 50%** mengikuti rekomendasi Pine Editor (`E1: 0.25x ATR`, `E2: 1.50x ATR`, `SL: 1.50x ATR`, `TP1: 1.20 R:R`, `TP2: 2.20 R:R`), lengkap dengan estimasi **profit bersih setelah fee** dan **indikator target `$2`**.
+Default **`bot.py` & `.env.example`** berjalan dalam **mode universal** (`PAIRS=top`, tanpa default modal, `BALANCE_USDT=0`, berbasis `%` & `ROE%` dengan leverage `10x`), **pecah Entry 50% / 50%** mengikuti rekomendasi Pine Editor (`E1: 0.25x ATR`, `E2: 1.50x ATR`, `SL: 1.50x ATR`, `TP1: 1.20 R:R`, `TP2: 2.20 R:R`). Jika ingin estimasi nominal USD, cukup isi `BALANCE_USDT` / `--balance` sendiri.
 
 ---
 
@@ -23,7 +23,7 @@ Default **`bot.py` & `.env.example`** sudah disiapkan untuk **OKX Futures (`SWAP
 
 2. **`okx_ema_rsi_signal.pine`** — Indikator TradingView **Pine Script v6 (`v3.2 ULTRA`)**:
    - Anti-*repaint* (`barstate.isconfirmed`), MTF EMA 200, filter volatilitas `ATR% >= 0.35%`.
-   - Kalkulator **Futures 10x** (modal `~$9.30` / Rp 150rb, fee round-trip `0.07%`, status target `\$2.00`, peringatan jarak likuidasi).
+   - Kalkulator **opsional** (default `balanceUsdt = 0` → mode universal `% / ROE`; isi saldo USDT jika ingin estimasi nominal `$`, fee round-trip `0.07%`, dan peringatan jarak likuidasi).
    - Auto BEP tracker (geser SL ke Avg Entry setelah `TP 1 HIT`).
    - Toggle **Countdown Funding Rate** & **Alert JSON Webhook** (`v3.2`).
 
