@@ -593,6 +593,11 @@ const state = {
   autoSec: Number(localStorage.getItem("okx_auto_sec") || 20),
   countdown: Number(localStorage.getItem("okx_auto_sec") || 20),
   tickers: [],
+  candles: [],
+  isLive: false,
+  wsBiz: null,
+  wsPub: null,
+  wsSubKey: "",
   scanResults: new Map(), // instId -> { dir, score, adx, rsi }
   favs: new Set(JSON.parse(localStorage.getItem("okx_favs") || '["BTC-USDT-SWAP","ETH-USDT-SWAP","SOL-USDT-SWAP"]')),
   deferredPrompt: null,
@@ -1104,8 +1109,9 @@ function renderWorkspace(pair, bar, candles, isLive) {
   ).join("");
 
   $("statusDot").className = isLive ? "dot" : "dot offline";
+  const streamTag = (state.wsBiz && state.wsBiz.readyState === 1) ? "Real-time WS" : "Live OKX";
   $("statusText").textContent = isLive
-    ? `Live OKX · ${new Date().toLocaleTimeString("id-ID")}`
+    ? `${streamTag} · ${new Date().toLocaleTimeString("id-ID")}`
     : `Mode Demo (Offline) · ${new Date().toLocaleTimeString("id-ID")}`;
 
   drawCharts(a);
@@ -1221,11 +1227,116 @@ async function updateChart() {
   localStorage.setItem("okx_tf", state.tf);
   renderCoinList();
   try {
-    const candles = await fetchOKXCandles(state.pair, state.tf);
-    renderWorkspace(state.pair, state.tf, candles, true);
+    state.candles = await fetchOKXCandles(state.pair, state.tf);
+    state.isLive = true;
+    renderWorkspace(state.pair, state.tf, state.candles, true);
+    connectCandleWS();
   } catch (_) {
-    renderWorkspace(state.pair, state.tf, generateDemoCandles(state.pair), false);
+    state.candles = generateDemoCandles(state.pair);
+    state.isLive = false;
+    renderWorkspace(state.pair, state.tf, state.candles, false);
   }
+}
+
+function connectCandleWS() {
+  const channel = `candle${state.tf}`;
+  const key = `${state.pair}|${channel}`;
+  if (state.wsBiz && state.wsBiz.readyState === 1 && state.wsSubKey === key) return;
+
+  if (state.wsBiz) {
+    try { state.wsBiz.close(); } catch (_) {}
+  }
+  state.wsSubKey = key;
+  try {
+    const ws = new WebSocket("wss://ws.okx.com:8443/ws/v5/business");
+    state.wsBiz = ws;
+    let pingTimer = null;
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ op: "subscribe", args: [{ channel, instId: state.pair }] }));
+      pingTimer = setInterval(() => {
+        if (ws.readyState === 1) ws.send("ping");
+      }, 20000);
+    };
+
+    ws.onmessage = (evt) => {
+      if (evt.data === "pong") return;
+      try {
+        const msg = JSON.parse(evt.data);
+        if (!msg.data || !msg.data.length || !state.candles.length) return;
+        const r = msg.data[0];
+        const bar = {
+          ts: Number(r[0]),
+          open: Number(r[1]),
+          high: Number(r[2]),
+          low: Number(r[3]),
+          close: Number(r[4]),
+          vol: Number(r[5] || 0),
+        };
+        const last = state.candles[state.candles.length - 1];
+        if (bar.ts === last.ts) {
+          state.candles[state.candles.length - 1] = bar;
+        } else if (bar.ts > last.ts) {
+          state.candles.push(bar);
+          if (state.candles.length > 300) state.candles.shift();
+        }
+        renderWorkspace(state.pair, state.tf, state.candles, true);
+      } catch (_) {}
+    };
+
+    ws.onclose = () => {
+      if (pingTimer) clearInterval(pingTimer);
+      if (state.wsBiz === ws && state.auto) {
+        setTimeout(() => {
+          if (state.wsSubKey === key) connectCandleWS();
+        }, 3000);
+      }
+    };
+  } catch (_) {}
+}
+
+function connectTickerWS() {
+  if (state.wsPub && state.wsPub.readyState === 1) return;
+  try {
+    const ws = new WebSocket("wss://ws.okx.com:8443/ws/v5/public");
+    state.wsPub = ws;
+    let pingTimer = null;
+    let lastRender = 0;
+
+    ws.onopen = () => {
+      const topIds = state.tickers.slice(0, 35).map(t => ({ channel: "tickers", instId: t.instId }));
+      if (topIds.length) ws.send(JSON.stringify({ op: "subscribe", args: topIds }));
+      pingTimer = setInterval(() => {
+        if (ws.readyState === 1) ws.send("ping");
+      }, 20000);
+    };
+
+    ws.onmessage = (evt) => {
+      if (evt.data === "pong") return;
+      try {
+        const msg = JSON.parse(evt.data);
+        if (!msg.data || !msg.data.length) return;
+        const t = msg.data[0];
+        const item = state.tickers.find(x => x.instId === t.instId);
+        if (item) {
+          const last = Number(t.last || item.last);
+          const open24 = Number(t.open24h || last);
+          item.last = last;
+          item.chgPct = open24 > 0 ? ((last - open24) / open24) * 100 : item.chgPct;
+          const now = Date.now();
+          if (now - lastRender > 800) {
+            lastRender = now;
+            renderCoinList();
+          }
+        }
+      } catch (_) {}
+    };
+
+    ws.onclose = () => {
+      if (pingTimer) clearInterval(pingTimer);
+      if (state.auto) setTimeout(connectTickerWS, 4000);
+    };
+  } catch (_) {}
 }
 
 // Event Listeners
@@ -1323,7 +1434,7 @@ window.addEventListener("resize", () => {
 });
 
 document.querySelectorAll("#tfPills .tf-btn").forEach(b => b.classList.toggle("active", b.dataset.tf === state.tf));
-loadAllTickers();
+loadAllTickers().then(connectTickerWS);
 updateChart();
 setInterval(() => {
   if (!state.auto) return;
