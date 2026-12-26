@@ -425,11 +425,15 @@ if showTable and barstate.islast
 // ==========================================
 // UNIVERSAL ALERTS & WEBHOOK PAYLOADS
 // ==========================================
-alertcondition(longCond,   title="LONG Signal",     message="🟢 LONG {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
-alertcondition(aplusLong,  title="A+ LONG Signal",  message="🟢★★★ A+ LONG {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
-alertcondition(shortCond,  title="SHORT Signal",    message="🔴 SHORT {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
-alertcondition(aplusShort, title="A+ SHORT Signal", message="🔴★★★ A+ SHORT {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
-alertcondition(tp1HitEvt,  title="TP 1 HIT (BEP)",  message="🟡 TP 1 HIT {{ticker}}! Amankan 50% & geser SL ke BEP.")
+anySignal = longCond or shortCond
+alertcondition(anySignal,   title="ANY Signal (LONG / SHORT)", message="🚨 SINYAL BARU {{ticker}} ({{interval}}) @ {{close}} | Cek Chart Entry/TP/SL")
+alertcondition(longCond,    title="LONG Signal",               message="🟢 LONG {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
+alertcondition(strongLong,  title="STRONG LONG Signal",        message="🟢★ STRONG LONG {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
+alertcondition(aplusLong,   title="A+ LONG Signal",            message="🟢★★★ A+ LONG {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
+alertcondition(shortCond,   title="SHORT Signal",              message="🔴 SHORT {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
+alertcondition(strongShort, title="STRONG SHORT Signal",       message="🔴★ STRONG SHORT {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
+alertcondition(aplusShort,  title="A+ SHORT Signal",           message="🔴★★★ A+ SHORT {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
+alertcondition(tp1HitEvt,   title="TP 1 HIT (BEP)",            message="🟡 TP 1 HIT {{ticker}}! Amankan 50% & geser SL ke BEP.")
 
 // Dynamic alert() trigger with JSON Webhook payload (v3.3 — format.mintick universal)
 if longCond

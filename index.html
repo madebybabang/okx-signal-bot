@@ -401,6 +401,36 @@
       .conf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       #priceChart { height: 270px; }
     }
+
+    /* Toast Alert Stack */
+    .toast-stack {
+      position: fixed;
+      top: 68px;
+      right: 16px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 340px;
+      width: calc(100vw - 32px);
+      pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto;
+      background: rgba(13, 19, 31, 0.96);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+      cursor: pointer;
+      animation: slideIn 0.2s ease-out;
+    }
+    .toast.LONG { border-color: var(--long); }
+    .toast.SHORT { border-color: var(--short); }
+    .toast-title { font-size: 13px; font-weight: 800; display: flex; justify-content: space-between; gap: 8px; }
+    .toast-body { font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
   </style>
 </head>
 <body>
@@ -426,6 +456,7 @@
       <button class="tf-btn" data-tf="4H">4H</button>
     </div>
     <button id="refreshBtn" class="btn primary">↻ Refresh</button>
+    <button id="alertBtn" class="btn">🔔 Alert: ON</button>
     <button id="autoBtn" class="btn">Auto: ON (20s)</button>
     <select id="autoInterval" class="input" style="padding:6px 8px; font-size:12px;" title="Interval Auto Refresh">
       <option value="10">10s</option>
@@ -584,6 +615,8 @@
   <button class="m-nav-btn" data-view="scan20">⚡ Scan Top 20</button>
 </nav>
 
+<div class="toast-stack" id="toastStack"></div>
+
 <script>
 const $ = (id) => document.getElementById(id);
 
@@ -593,6 +626,7 @@ const state = {
   market: localStorage.getItem("okx_market") || "SWAP",
   tab: "all",
   auto: localStorage.getItem("okx_auto") !== "false",
+  alertOn: localStorage.getItem("okx_alert") !== "false",
   autoSec: Number(localStorage.getItem("okx_auto_sec") || 20),
   countdown: Number(localStorage.getItem("okx_auto_sec") || 20),
   tickers: [],
@@ -603,6 +637,7 @@ const state = {
   wsBiz: null,
   wsPub: null,
   wsSubKey: "",
+  alertedKeys: new Set(),
   scanResults: new Map(), // instId -> { dir, score, adx, rsi }
   favs: new Set(JSON.parse(localStorage.getItem("okx_favs") || '["BTC-USDT-SWAP","ETH-USDT-SWAP","SOL-USDT-SWAP"]')),
   deferredPrompt: null,
@@ -628,6 +663,59 @@ $("installBtn").addEventListener("click", async () => {
   $("installBtn").classList.add("hidden");
 });
 
+function playSignalBeep(dir) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    const now = ctx.currentTime;
+    if (dir === "LONG") {
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.11);
+    } else {
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.setValueAtTime(440.0, now + 0.11);
+    }
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  } catch (_) {}
+}
+
+function triggerSignalAlert(pair, tf, dir, score, price, ts, reasonText = "") {
+  if (!state.alertOn) return;
+  const key = `${pair}|${tf}|${ts}`;
+  if (state.alertedKeys.has(key)) return;
+  state.alertedKeys.add(key);
+
+  const tier = score >= 6 ? "★★★ A+" : score >= 4 ? "★ STRONG" : "";
+  const icon = dir === "LONG" ? "🟢" : "🔴";
+  const title = `${icon} ${dir} ${tier} — ${pair} (${tf})`;
+  const body = `Harga: ${fmtPrice(price)} | Skor: ${score}/7${reasonText ? " · " + reasonText : ""}`;
+
+  playSignalBeep(dir);
+
+  const toast = document.createElement("div");
+  toast.className = `toast ${dir}`;
+  toast.innerHTML = `<div class="toast-title"><span>${title}</span><span style="color:var(--dim);font-weight:600;">✕</span></div><div class="toast-body">${body}</div>`;
+  toast.addEventListener("click", () => {
+    $("pairInput").value = pair;
+    updateChart();
+    toast.remove();
+  });
+  $("toastStack").prepend(toast);
+  setTimeout(() => toast.remove(), 9000);
+
+  if ("Notification" in window && Notification.permission === "granted") {
+    try { new Notification(title, { body, icon: "./icon.svg", tag: key }); } catch (_) {}
+  }
+}
 function fmtPrice(p) {
   if (!Number.isFinite(p)) return "-";
   if (p >= 1000) return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1173,6 +1261,10 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
     ? `${streamTag} · ${new Date().toLocaleTimeString("id-ID")}`
     : `Mode Demo (Offline) · ${new Date().toLocaleTimeString("id-ID")}`;
 
+  if (a.isFreshCross && isLive) {
+    triggerSignalAlert(pair, bar, a.status, a.activeScore, a.last.close, a.last.ts, `ADX ${a.lastADX.toFixed(1)}`);
+  }
+
   drawCharts(a);
 
   const recent = a.signals.slice().reverse().slice(0, 8);
@@ -1268,8 +1360,11 @@ async function runQuickScan() {
   for (const t of targets) {
     try {
       const candles = await fetchOKXCandles(t.instId, state.tf);
-      const a = analyzeCandles(candles);
+      const a = analyzeCandles(candles, [], state.htfBar);
       state.scanResults.set(t.instId, { dir: a.status, score: a.activeScore, adx: a.lastADX });
+      if (a.isFreshCross && a.activeScore >= 4) {
+        triggerSignalAlert(t.instId, state.tf, a.status, a.activeScore, a.last.close, a.last.ts, "Scan Top 20");
+      }
     } catch (_) {}
   }
   btn.textContent = "⚡ Scan Top 20";
@@ -1463,6 +1558,20 @@ $("autoInterval").addEventListener("change", (e) => {
   state.countdown = state.autoSec;
   localStorage.setItem("okx_auto_sec", String(state.autoSec));
   updateAutoLabel();
+});
+
+function updateAlertLabel() {
+  $("alertBtn").textContent = state.alertOn ? "🔔 Alert: ON" : "🔕 Alert: OFF";
+}
+updateAlertLabel();
+$("alertBtn").addEventListener("click", async () => {
+  state.alertOn = !state.alertOn;
+  localStorage.setItem("okx_alert", String(state.alertOn));
+  updateAlertLabel();
+  if (state.alertOn && "Notification" in window && Notification.permission === "default") {
+    try { await Notification.requestPermission(); } catch (_) {}
+  }
+  if (state.alertOn) playSignalBeep("LONG");
 });
 
 $("autoBtn").addEventListener("click", () => {
