@@ -534,13 +534,15 @@
     <div class="panel">
       <div class="panel-head">
         <div class="panel-title" id="chartTitle">Chart Harga & Level Eksekusi</div>
-        <div class="legend">
-          <span><i class="swatch" style="background:#22d3ee"></i>EMA 9</span>
-          <span><i class="swatch" style="background:#f59e0b"></i>EMA 21</span>
-          <span><i class="swatch" style="background:#94a3b8"></i>EMA 200</span>
-          <span><i class="swatch" style="background:#10b981"></i>TP1/2</span>
-          <span><i class="swatch" style="background:#ef4444"></i>SL</span>
-        </div>
+    <div class="legend">
+      <span><i class="swatch" style="background:#22d3ee"></i>EMA 9</span>
+      <span><i class="swatch" style="background:#f59e0b"></i>EMA 21</span>
+      <span><i class="swatch" style="background:#a78bfa"></i>EMA 50</span>
+      <span><i class="swatch" style="background:#94a3b8"></i>EMA 200</span>
+      <span><i class="swatch" style="background:#eab308"></i>VWAP</span>
+      <span><i class="swatch" style="background:#10b981"></i>TP1/2</span>
+      <span><i class="swatch" style="background:#ef4444"></i>SL</span>
+    </div>
       </div>
       <canvas id="priceChart"></canvas>
       <canvas id="rsiChart"></canvas>
@@ -595,6 +597,8 @@ const state = {
   countdown: Number(localStorage.getItem("okx_auto_sec") || 20),
   tickers: [],
   candles: [],
+  htfCandles: [],
+  htfBar: "1H",
   isLive: false,
   wsBiz: null,
   wsPub: null,
@@ -760,16 +764,36 @@ function calcMACD(closes) {
   return { line, sig, hist };
 }
 
-function calcVWAP(candles, lookback = 50) {
-  const slice = candles.slice(-lookback);
-  let pv = 0, v = 0;
-  for (const c of slice) {
-    const tp = (c.high + c.low + c.close) / 3;
-    const vol = Math.max(c.vol || 1, 0.00001);
-    pv += tp * vol;
-    v += vol;
+function calcVWAPSeries(candles) {
+  // Rolling 50-bar VWAP series matching bot.py & Pine visual reference
+  const out = new Array(candles.length).fill(null);
+  for (let i = 0; i < candles.length; i++) {
+    const start = Math.max(0, i - 49);
+    let pv = 0, v = 0;
+    for (let j = start; j <= i; j++) {
+      const tp = (candles[j].high + candles[j].low + candles[j].close) / 3;
+      const vol = Math.max(candles[j].vol || 1, 0.00001);
+      pv += tp * vol;
+      v += vol;
+    }
+    out[i] = v > 0 ? pv / v : candles[i].close;
   }
-  return v > 0 ? pv / v : candles[candles.length - 1].close;
+  return out;
+}
+
+function getHtfBar(ltf) {
+  if (ltf === "1H") return "4H";
+  if (ltf === "4H") return "1D";
+  return "1H";
+}
+
+function getFundingCountdownText() {
+  const intervalMs = 4 * 3600 * 1000;
+  const msLeft = intervalMs - (Date.now() % intervalMs);
+  const minsTotal = Math.floor(msLeft / 60000);
+  const hrs = Math.floor(minsTotal / 60);
+  const mins = minsTotal % 60;
+  return minsTotal <= 15 ? `⚠️ ${mins}m` : `${hrs}j ${mins}m`;
 }
 
 async function fetchOKXCandles(pair, bar) {
@@ -806,7 +830,7 @@ function generateDemoCandles(pair) {
   return candles;
 }
 
-function analyzeCandles(candles) {
+function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
   const closes = candles.map(c => c.close);
   const vols = candles.map(c => c.vol);
   const ema9 = calcEMA(closes, 9);
@@ -818,7 +842,21 @@ function analyzeCandles(candles) {
   const volSma = calcSMA(vols, 20);
   const { diP, diM, adx } = calcDMI_ADX(candles, 14);
   const macd = calcMACD(closes);
-  const vwap = calcVWAP(candles, 50);
+  const vwapSeries = calcVWAPSeries(candles);
+
+  // MTF EMA 200 (exact Pine v3.3 & bot.py logic)
+  let htfBull = true, htfBear = true, hasMtf = false;
+  if (htfCandles.length >= 200) {
+    const htfCloses = htfCandles.map(c => c.close);
+    const htfEma200 = calcEMA(htfCloses, 200);
+    const lastHtfEma = htfEma200[htfEma200.length - 1];
+    const lastHtfClose = htfCloses[htfCloses.length - 1];
+    if (lastHtfEma !== null) {
+      hasMtf = true;
+      htfBull = lastHtfClose > lastHtfEma;
+      htfBear = lastHtfClose < lastHtfEma;
+    }
+  }
 
   const i = candles.length - 1;
   const last = candles[i];
@@ -832,9 +870,12 @@ function analyzeCandles(candles) {
   const lastATR = atr[i] || last.close * 0.015;
   const lastADX = adx[i] || 0;
   const lastRVOL = (volSma[i] && volSma[i] > 0) ? last.vol / volSma[i] : 1;
+  const vwap = vwapSeries[i] || last.close;
 
-  const trendBull = lastE200 ? last.close > lastE200 : true;
-  const trendBear = lastE200 ? last.close < lastE200 : true;
+  const trendBull = lastE200 ? last.close > lastE200 : false;
+  const trendBear = lastE200 ? last.close < lastE200 : false;
+  const mtfBull = hasMtf ? htfBull : false;
+  const mtfBear = hasMtf ? htfBear : false;
   const stackBull = lastE9 > lastE21 && lastE21 > lastE50;
   const stackBear = lastE9 < lastE21 && lastE21 < lastE50;
   const adxOk = lastADX >= 18;
@@ -846,14 +887,14 @@ function analyzeCandles(candles) {
   const macdBear = (macd.line[i] || 0) < (macd.sig[i] || 0) && (macd.hist[i] || 0) <= (macd.hist[i - 1] || 0);
   const volStrong = lastRVOL >= 1.15;
 
-  const bullScore = (trendBull ? 1 : 0) + (stackBull ? 1 : 0) + (diBull ? 1 : 0) + (vwapBull ? 1 : 0) + (macdBull ? 1 : 0) + (volStrong ? 1 : 0) + (lastE9 > lastE21 ? 1 : 0);
-  const bearScore = (trendBear ? 1 : 0) + (stackBear ? 1 : 0) + (diBear ? 1 : 0) + (vwapBear ? 1 : 0) + (macdBear ? 1 : 0) + (volStrong ? 1 : 0) + (lastE9 < lastE21 ? 1 : 0);
+  const bullScore = (trendBull ? 1 : 0) + (mtfBull ? 1 : 0) + (stackBull ? 1 : 0) + (diBull ? 1 : 0) + (vwapBull ? 1 : 0) + (macdBull ? 1 : 0) + (volStrong ? 1 : 0);
+  const bearScore = (trendBear ? 1 : 0) + (mtfBear ? 1 : 0) + (stackBear ? 1 : 0) + (diBear ? 1 : 0) + (vwapBear ? 1 : 0) + (macdBear ? 1 : 0) + (volStrong ? 1 : 0);
 
   let status = "WAIT";
   let isFreshCross = false;
-  if (prevE9 <= prevE21 && lastE9 > lastE21 && lastRSI < 68 && adxOk) {
+  if (prevE9 <= prevE21 && lastE9 > lastE21 && lastRSI < 68 && lastRSI > 40 && last.close > last.open && adxOk) {
     status = "LONG"; isFreshCross = true;
-  } else if (prevE9 >= prevE21 && lastE9 < lastE21 && lastRSI > 32 && adxOk) {
+  } else if (prevE9 >= prevE21 && lastE9 < lastE21 && lastRSI > 32 && lastRSI < 60 && last.close < last.open && adxOk) {
     status = "SHORT"; isFreshCross = true;
   } else if (lastE9 > lastE21) {
     status = "LONG";
@@ -889,12 +930,16 @@ function analyzeCandles(candles) {
     tp2 = avgE + risk * 2.20;
   }
 
+  // Historical signals with Pine v3.3 5-bar cooldown & full 0-7 score
   const signals = [];
+  let lastSigIdx = -999;
   for (let idx = 25; idx < candles.length; idx++) {
+    if ((idx - lastSigIdx) < 5) continue;
     if (!ema9[idx - 1] || !ema21[idx - 1] || !ema9[idx] || !ema21[idx] || !rsi[idx] || !atr[idx]) continue;
     const up = ema9[idx - 1] <= ema21[idx - 1] && ema9[idx] > ema21[idx] && rsi[idx] < 68 && rsi[idx] > 40 && candles[idx].close > candles[idx].open;
     const dn = ema9[idx - 1] >= ema21[idx - 1] && ema9[idx] < ema21[idx] && rsi[idx] > 32 && rsi[idx] < 60 && candles[idx].close < candles[idx].open;
     if (up || dn) {
+      lastSigIdx = idx;
       const type = up ? "LONG" : "SHORT";
       const curAtr = atr[idx], close = candles[idx].close;
       const ce1 = type === "LONG" ? close - curAtr * 0.25 : close + curAtr * 0.25;
@@ -903,22 +948,31 @@ function analyzeCandles(candles) {
       const cSl = type === "LONG" ? cAvg - curAtr * 1.50 : cAvg + curAtr * 1.50;
       const cTp1 = type === "LONG" ? cAvg + curAtr * 1.50 * 1.20 : cAvg - curAtr * 1.50 * 1.20;
       const cTp2 = type === "LONG" ? cAvg + curAtr * 1.50 * 2.20 : cAvg - curAtr * 1.50 * 2.20;
-      const sc = 3 + (ema200[idx] && ((up && close > ema200[idx]) || (dn && close < ema200[idx])) ? 2 : 0) + (adx[idx] >= 18 ? 2 : 0);
+
+      const cTrend = ema200[idx] ? (up ? close > ema200[idx] : close < ema200[idx]) : false;
+      const cStack = ema50[idx] ? (up ? (ema9[idx] > ema21[idx] && ema21[idx] > ema50[idx]) : (ema9[idx] < ema21[idx] && ema21[idx] < ema50[idx])) : false;
+      const cDmi = (adx[idx] >= 18) && (up ? diP[idx] > diM[idx] : diM[idx] > diP[idx]);
+      const cVwap = vwapSeries[idx] ? (up ? close > vwapSeries[idx] : close < vwapSeries[idx]) : false;
+      const cMacd = (macd.line[idx] !== null && macd.sig[idx] !== null) && (up ? macd.line[idx] > macd.sig[idx] : macd.line[idx] < macd.sig[idx]);
+      const cRvol = (volSma[idx] && volSma[idx] > 0) ? (candles[idx].vol / volSma[idx]) >= 1.15 : false;
+      const cMtf = hasMtf ? (up ? htfBull : htfBear) : false;
+      const sc = (cTrend ? 1 : 0) + (cMtf ? 1 : 0) + (cStack ? 1 : 0) + (cDmi ? 1 : 0) + (cVwap ? 1 : 0) + (cMacd ? 1 : 0) + (cRvol ? 1 : 0);
+
       signals.push({ idx, type, score: sc, ts: candles[idx].ts, price: close, rsi: rsi[idx], avg: cAvg, tp1: cTp1, tp2: cTp2, sl: cSl });
     }
   }
 
   return {
-    candles, ema9, ema21, ema200, rsi, atr, signals,
+    candles, ema9, ema21, ema50, ema200, vwapSeries, rsi, atr, signals,
     last, lastRSI, lastATR, lastADX, lastRVOL,
-    status, isFreshCross, activeScore,
+    status, isFreshCross, activeScore, htfBar, hasMtf,
     e1, e2, avgE, sl, tp1, tp2,
-    checks: { trendBull, stackBull, adxOk, diBull, vwapBull, macdBull, volStrong, lastE200 }
+    checks: { trendBull, trendBear, mtfBull, mtfBear, hasMtf, stackBull, stackBear, adxOk, diBull, diBear, vwapBull, vwapBear, macdBull, macdBear, volStrong, lastE200 }
   };
 }
 
 function drawCharts(a) {
-  const { candles, ema9, ema21, ema200, rsi, signals, e1, e2, tp1, tp2, sl } = a;
+  const { candles, ema9, ema21, ema50, ema200, vwapSeries, rsi, signals, e1, e2, tp1, tp2, sl } = a;
   const dpr = window.devicePixelRatio || 1;
   const pCanvas = $("priceChart"), rCanvas = $("rsiChart");
   const pw = pCanvas.clientWidth, ph = pCanvas.clientHeight;
@@ -997,16 +1051,19 @@ function drawCharts(a) {
     ctx.stroke();
   };
   drawLine(ema200, "rgba(148,163,184,0.65)", 1.6);
+  drawLine(ema50, "rgba(167,139,250,0.55)", 1.2);
+  drawLine(vwapSeries, "rgba(234,179,8,0.65)", 1.1);
   drawLine(ema21, "#f59e0b", 1.7);
   drawLine(ema9, "#22d3ee", 1.7);
 
   signals.filter(s => s.idx >= startIdx).forEach(s => {
     const idx = s.idx - startIdx;
     const x = padL + idx * stepX + stepX / 2;
-    const y = s.type === "LONG" ? yOf(candles[s.idx].low) + 12 : yOf(candles[s.idx].high) - 8;
+    const y = s.type === "LONG" ? yOf(candles[s.idx].low) + 14 : yOf(candles[s.idx].high) - 10;
     ctx.fillStyle = s.type === "LONG" ? "#10b981" : "#ef4444";
-    ctx.font = "bold 11px sans-serif";
-    ctx.fillText(s.type === "LONG" ? "▲" : "▼", x - 4, y);
+    ctx.font = "bold 10px sans-serif";
+    const stars = s.score >= 6 ? "★★★" : s.score >= 4 ? "★" : "";
+    ctx.fillText((s.type === "LONG" ? "▲" : "▼") + stars, x - 6, y);
   });
 
   // RSI
@@ -1036,8 +1093,8 @@ function drawCharts(a) {
   rctx.stroke();
 }
 
-function renderWorkspace(pair, bar, candles, isLive) {
-  const a = analyzeCandles(candles);
+function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandles, htfBar = state.htfBar) {
+  const a = analyzeCandles(candles, htfCandles, htfBar);
   const capUsdt = Math.max(0, Number($("capitalInput").value) || 0);
   const allocPct = Math.min(100, Math.max(5, Number($("allocInput").value) || 50));
   const levVal = pair.endsWith("-SWAP") ? Math.max(1, Number($("levInput").value) || 10) : 1;
@@ -1091,18 +1148,19 @@ function renderWorkspace(pair, bar, candles, isLive) {
   }
 
   const atrPct = (a.lastATR / a.last.close) * 100;
-  $("atrSub").textContent = `ATR: ${atrPct.toFixed(2)}% | ADX: ${a.lastADX.toFixed(1)}`;
+  $("atrSub").textContent = `ATR: ${atrPct.toFixed(2)}% | ADX: ${a.lastADX.toFixed(1)} | Funding: ${getFundingCountdownText()}`;
   $("rsiReadout").textContent = `RSI(14): ${a.lastRSI.toFixed(1)} | RVOL: ${a.lastRVOL.toFixed(2)}x`;
 
-  // Confluence Grid
+  // Confluence Grid (exact 7-point Pine v3.3 & bot.py sync)
   const c = a.checks;
+  const isBearBias = a.status === "SHORT";
   const chips = [
     { k: "EMA 200", v: c.lastE200 ? (c.trendBull ? "BULL" : "BEAR") : "<200", cls: c.lastE200 ? (c.trendBull ? "bull" : "bear") : "" },
-    { k: "EMA Stack", v: c.stackBull ? "BULL" : (a.status === "SHORT" ? "BEAR" : "MIX"), cls: c.stackBull ? "bull" : (a.status === "SHORT" ? "bear" : "") },
-    { k: "ADX (14)", v: `${a.lastADX.toFixed(1)} ${c.adxOk ? "OK" : "SW"}`, cls: c.adxOk ? "bull" : "" },
-    { k: "DMI", v: c.diBull ? "+DI" : "-DI", cls: c.diBull ? "bull" : "bear" },
+    { k: `MTF (${a.htfBar})`, v: c.hasMtf ? (c.mtfBull ? "BULL" : "BEAR") : "WAIT", cls: c.hasMtf ? (c.mtfBull ? "bull" : "bear") : "" },
+    { k: "EMA Stack", v: c.stackBull ? "BULL" : c.stackBear ? "BEAR" : "MIX", cls: c.stackBull ? "bull" : c.stackBear ? "bear" : "" },
+    { k: "ADX / DMI", v: `${a.lastADX.toFixed(1)} ${c.adxOk ? (c.diBull ? "+DI" : "-DI") : "SW"}`, cls: c.adxOk ? (isBearBias ? (c.diBear ? "bull" : "") : (c.diBull ? "bull" : "")) : "" },
     { k: "VWAP", v: c.vwapBull ? "ATAS" : "BAWAH", cls: c.vwapBull ? "bull" : "bear" },
-    { k: "MACD", v: c.macdBull ? "BULL" : "BEAR", cls: c.macdBull ? "bull" : "bear" },
+    { k: "MACD", v: c.macdBull ? "BULL" : c.macdBear ? "BEAR" : "FLAT", cls: c.macdBull ? "bull" : c.macdBear ? "bear" : "" },
     { k: "RVOL", v: `${a.lastRVOL.toFixed(2)}x`, cls: c.volStrong ? "bull" : "" },
   ];
   $("confGrid").innerHTML = chips.map(ch =>
@@ -1224,18 +1282,25 @@ async function runQuickScan() {
 async function updateChart() {
   state.pair = normalizePair($("pairInput").value);
   $("pairInput").value = state.pair;
+  state.htfBar = getHtfBar(state.tf);
   localStorage.setItem("okx_pair", state.pair);
   localStorage.setItem("okx_tf", state.tf);
   renderCoinList();
   try {
-    state.candles = await fetchOKXCandles(state.pair, state.tf);
+    const [ltf, htf] = await Promise.all([
+      fetchOKXCandles(state.pair, state.tf),
+      fetchOKXCandles(state.pair, state.htfBar).catch(() => []),
+    ]);
+    state.candles = ltf;
+    state.htfCandles = htf;
     state.isLive = true;
-    renderWorkspace(state.pair, state.tf, state.candles, true);
+    renderWorkspace(state.pair, state.tf, state.candles, true, state.htfCandles, state.htfBar);
     connectCandleWS();
   } catch (_) {
     state.candles = generateDemoCandles(state.pair);
+    state.htfCandles = [];
     state.isLive = false;
-    renderWorkspace(state.pair, state.tf, state.candles, false);
+    renderWorkspace(state.pair, state.tf, state.candles, false, [], state.htfBar);
   }
 }
 
