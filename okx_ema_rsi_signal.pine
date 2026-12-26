@@ -1,5 +1,5 @@
 //@version=6
-indicator("Universal 2-Way Signal ULTRA v3.1 (LONG / SHORT) — MTF + ATR + BEP + Webhook", overlay=true, max_labels_count=120)
+indicator("Universal 2-Way Signal ULTRA v3.2 (LONG / SHORT) — MTF + ATR + Futures 10x + BEP + Webhook", overlay=true, max_labels_count=120)
 
 // ==========================================
 // 1. INPUTS: INDIKATOR TEKNIKAL
@@ -16,22 +16,35 @@ adxMin       = input.float(18.0, "Minimal ADX (Anti-Sideways)", step=1.0, group=
 volLen       = input.int(20,  "Volume SMA Length", minval=5, group=grpInd)
 rvolMin      = input.float(1.15, "Minimal RVOL (Rasio Volume)", step=0.05, group=grpInd)
 atrLen       = input.int(14,  "ATR Length", minval=5, group=grpInd)
+minAtrPct    = input.float(0.35, "Minimal Volatilitas ATR (%)", step=0.05, minval=0.0, group=grpInd)
 swingLen     = input.int(8,   "Swing High/Low Lookback", minval=3, group=grpInd)
 
 // ==========================================
 // 2. INPUTS: FILTER KONFLUENSI & AKURASI
 // ==========================================
-grpFilter      = "FILTER KONFLUENSI & AKURASI"
-minScoreReq    = input.int(4, "Minimal Skor Konfluensi (0-7)", minval=0, maxval=7, group=grpFilter)
-useAdxFilter   = input.bool(true,  "Filter Anti-Sideways (ADX >= Min)", group=grpFilter)
-useTrendFilter = input.bool(true, "Filter Wajib Searah EMA 200 (LTF)", group=grpFilter)
-useMtfFilter   = input.bool(true, "Filter Wajib Searah EMA 200 (MTF)", group=grpFilter)
-useVwapFilter  = input.bool(false, "Filter Wajib Searah VWAP", group=grpFilter)
-cooldownBars   = input.int(5,      "Cooldown Anti-Spam (Candle)", minval=0, maxval=30, group=grpFilter)
-onlyConfirmed  = input.bool(true,  "Sinyal Hanya Saat Candle Tutup (Anti-Repaint)", group=grpFilter)
+grpFilter        = "FILTER KONFLUENSI & AKURASI"
+minScoreReq      = input.int(4, "Minimal Skor Konfluensi (0-7)", minval=0, maxval=7, group=grpFilter)
+useAdxFilter     = input.bool(true,  "Filter Anti-Sideways (ADX >= Min)", group=grpFilter)
+useAtrFilter     = input.bool(true,  "Filter Volatilitas Minimal (ATR% >= Min)", group=grpFilter)
+useTrendFilter   = input.bool(true,  "Filter Wajib Searah EMA 200 (LTF)", group=grpFilter)
+useMtfFilter     = input.bool(true,  "Filter Wajib Searah EMA 200 (MTF)", group=grpFilter)
+useVwapFilter    = input.bool(false, "Filter Wajib Searah VWAP", group=grpFilter)
+cooldownBars     = input.int(5,      "Cooldown Anti-Spam (Candle)", minval=0, maxval=30, group=grpFilter)
+onlyConfirmed    = input.bool(true,  "Sinyal Hanya Saat Candle Tutup (Anti-Repaint)", group=grpFilter)
 
 // ==========================================
-// 3. INPUTS: MANAJEMEN RISIKO & FUNDING
+// 3. INPUTS: MODAL & LEVERAGE (FUTURES)
+// ==========================================
+grpPos           = "MODAL & LEVERAGE (FUTURES)"
+balanceUsdt      = input.float(9.30, "Saldo Modal (USDT, Rp 150rb ≈ 9.30)", step=0.5, minval=0.1, group=grpPos)
+allocPct         = input.float(50.0, "Alokasi Margin per Trade (%)", step=5.0, minval=1.0, maxval=100.0, group=grpPos)
+leverageVal      = input.float(10.0, "Leverage Futures (x, 1 = Spot)", step=1.0, minval=1.0, maxval=125.0, group=grpPos)
+feeRtPct         = input.float(0.07, "Est. Fee Round-Trip OKX (%)", step=0.01, minval=0.0, group=grpPos)
+minProfitUsd     = input.float(2.00, "Target Profit Bersih Minimal ($)", step=0.25, minval=0.0, group=grpPos)
+requireMinProfit = input.bool(false, "Skip Sinyal Jika Est. TP1+TP2 < Target ($)", group=grpPos)
+
+// ==========================================
+// 4. INPUTS: MANAJEMEN RISIKO & FUNDING
 // ==========================================
 grpRisk         = "MANAJEMEN RISIKO & FUNDING"
 e1AtrMult       = input.float(0.25, "Limit Entry 1 (x ATR)", step=0.05, group=grpRisk)
@@ -44,7 +57,7 @@ fundingHrs      = input.int(4,      "Interval Funding OKX/Crypto (Jam)", options
 fundingWarnMins = input.int(15,     "Peringatan Sebelum Funding (Menit)", minval=5, maxval=45, group=grpRisk)
 
 // ==========================================
-// 4. INPUTS: TAMPILAN VISUAL & PANEL
+// 5. INPUTS: TAMPILAN VISUAL & PANEL
 // ==========================================
 grpUI            = "TAMPILAN VISUAL"
 panelTheme       = input.string("Light", "Tema Panel Info", options=["Light", "Dark"], group=grpUI)
@@ -72,8 +85,15 @@ volSma    = ta.sma(volume, volLen)
 rvol      = volSma > 0 ? volume / volSma : 0.0
 atrVal    = ta.atr(atrLen)
 atrPct    = close > 0 ? (atrVal / close) * 100.0 : 0.0
+atrOk     = atrPct >= minAtrPct
 swingLow  = ta.lowest(low, swingLen)
 swingHigh = ta.highest(high, swingLen)
+
+// Pre-calculate Futures position sizing & fee metrics
+totalMargin    = balanceUsdt * (allocPct / 100.0)
+notionalTotal  = totalMargin * leverageVal
+feeTotalUsd    = notionalTotal * (feeRtPct / 100.0)
+liqDistPct     = leverageVal > 1.0 ? (95.0 / leverageVal) : 100.0
 
 // ==========================================
 // CONFLUENCE SCORE (0 - 7)
@@ -106,7 +126,28 @@ plot(showEma200 ? emaTrend : na, "EMA 200", color=color.new(#94a3b8, 30), linewi
 plot(showVwap   ? vwapVal  : na, "VWAP",    color=color.new(#eab308, 35), linewidth=1, style=plot.style_circles)
 
 // ==========================================
-// SIGNAL CONDITIONS (2-WAY + COOLDOWN)
+// PREVIEW EST. PROFIT FOR OPTIONAL HARD FILTER
+// ==========================================
+candLongE1    = close - atrVal * e1AtrMult
+candLongE2    = close - atrVal * e2AtrMult
+candLongAvg   = (candLongE1 + candLongE2) / 2.0
+candLongSlRaw = math.min(swingLow - atrVal * 0.2, candLongAvg - atrVal * slAtrMult)
+candLongRisk  = math.max(candLongAvg - candLongSlRaw, atrVal * 0.8)
+candLongTp1P  = candLongAvg > 0 ? (candLongRisk * tp1RR) / candLongAvg : 0.0
+candLongTp2P  = candLongAvg > 0 ? (candLongRisk * tp2RR) / candLongAvg : 0.0
+candLongNet   = (notionalTotal * 0.5) * (candLongTp1P + candLongTp2P) - feeTotalUsd
+
+candShortE1    = close + atrVal * e1AtrMult
+candShortE2    = close + atrVal * e2AtrMult
+candShortAvg   = (candShortE1 + candShortE2) / 2.0
+candShortSlRaw = math.max(swingHigh + atrVal * 0.2, candShortAvg + atrVal * slAtrMult)
+candShortRisk  = math.max(candShortSlRaw - candShortAvg, atrVal * 0.8)
+candShortTp1P  = candShortAvg > 0 ? (candShortRisk * tp1RR) / candShortAvg : 0.0
+candShortTp2P  = candShortAvg > 0 ? (candShortRisk * tp2RR) / candShortAvg : 0.0
+candShortNet   = (notionalTotal * 0.5) * (candShortTp1P + candShortTp2P) - feeTotalUsd
+
+// ==========================================
+// SIGNAL CONDITIONS (2-WAY + COOLDOWN + ATR% + PROFIT)
 // ==========================================
 var int lastSignalBar = -999
 cooldownOk = (bar_index - lastSignalBar) >= cooldownBars
@@ -114,9 +155,12 @@ cooldownOk = (bar_index - lastSignalBar) >= cooldownBars
 rawLong  = ta.crossover(emaFast, emaSlow)  and rsiVal < 68 and rsiVal > 40 and close > open
 rawShort = ta.crossunder(emaFast, emaSlow) and rsiVal > 32 and rsiVal < 60 and close < open
 
-confirmOk = not onlyConfirmed or barstate.isconfirmed
-longCond  = confirmOk and cooldownOk and rawLong  and longScore  >= minScoreReq and (not useAdxFilter or adxOk) and (not useTrendFilter or trendBull) and (not useMtfFilter or mtfBull) and (not useVwapFilter or vwapBull)
-shortCond = confirmOk and cooldownOk and rawShort and shortScore >= minScoreReq and (not useAdxFilter or adxOk) and (not useTrendFilter or trendBear) and (not useMtfFilter or mtfBear) and (not useVwapFilter or vwapBear)
+confirmOk     = not onlyConfirmed or barstate.isconfirmed
+longProfitOk  = not requireMinProfit or candLongNet >= minProfitUsd
+shortProfitOk = not requireMinProfit or candShortNet >= minProfitUsd
+
+longCond  = confirmOk and cooldownOk and rawLong  and longScore  >= minScoreReq and (not useAdxFilter or adxOk) and (not useAtrFilter or atrOk) and (not useTrendFilter or trendBull) and (not useMtfFilter or mtfBull) and (not useVwapFilter or vwapBull) and longProfitOk
+shortCond = confirmOk and cooldownOk and rawShort and shortScore >= minScoreReq and (not useAdxFilter or adxOk) and (not useAtrFilter or atrOk) and (not useTrendFilter or trendBear) and (not useMtfFilter or mtfBear) and (not useVwapFilter or vwapBear) and shortProfitOk
 
 if longCond or shortCond
     lastSignalBar := bar_index
@@ -141,19 +185,21 @@ plotshape(normalShort, title="SHORT",        style=shape.labeldown, location=loc
 // ==========================================
 // DYNAMIC ENTRY / TP / SL & AUTO BEP TRACKER
 // ==========================================
-var float entry1   = na
-var float entry2   = na
-var float avgEntry = na
-var float tp1      = na
-var float tp2      = na
-var float sl       = na
-var float slActive = na
-var float rrEst    = na
-var float slPctVal = na
-var string lastDir = "WAIT"
-var string status  = "MENUNGGU"
-var int lastScore  = 0
-var bool tp1HitEvt = false
+var float entry1     = na
+var float entry2     = na
+var float avgEntry   = na
+var float tp1        = na
+var float tp2        = na
+var float sl         = na
+var float slActive   = na
+var float rrEst      = na
+var float slPctVal   = na
+var float estTpNet   = na
+var float estSlLoss  = na
+var string lastDir   = "WAIT"
+var string status    = "MENUNGGU"
+var int lastScore    = 0
+var bool tp1HitEvt   = false
 
 tp1HitEvt := false
 
@@ -161,32 +207,32 @@ if longCond
     lastDir   := "LONG"
     lastScore := longScore
     status    := "AKTIF"
-    entry1    := close - atrVal * e1AtrMult
-    entry2    := close - atrVal * e2AtrMult
-    avgEntry  := (entry1 + entry2) / 2.0
-    slRaw      = math.min(swingLow - atrVal * 0.2, avgEntry - atrVal * slAtrMult)
-    risk       = math.max(avgEntry - slRaw, atrVal * 0.8)
-    sl        := avgEntry - risk
+    entry1    := candLongE1
+    entry2    := candLongE2
+    avgEntry  := candLongAvg
+    sl        := avgEntry - candLongRisk
     slActive  := sl
-    tp1       := avgEntry + risk * tp1RR
-    tp2       := avgEntry + risk * tp2RR
+    tp1       := avgEntry + candLongRisk * tp1RR
+    tp2       := avgEntry + candLongRisk * tp2RR
     rrEst     := (tp1RR + tp2RR) / 2.0
-    slPctVal  := (risk / avgEntry) * 100.0
+    slPctVal  := avgEntry > 0 ? (candLongRisk / avgEntry) * 100.0 : 0.0
+    estTpNet  := candLongNet
+    estSlLoss := notionalTotal * (slPctVal / 100.0) + feeTotalUsd
 else if shortCond
     lastDir   := "SHORT"
     lastScore := shortScore
     status    := "AKTIF"
-    entry1    := close + atrVal * e1AtrMult
-    entry2    := close + atrVal * e2AtrMult
-    avgEntry  := (entry1 + entry2) / 2.0
-    slRaw      = math.max(swingHigh + atrVal * 0.2, avgEntry + atrVal * slAtrMult)
-    risk       = math.max(slRaw - avgEntry, atrVal * 0.8)
-    sl        := avgEntry + risk
+    entry1    := candShortE1
+    entry2    := candShortE2
+    avgEntry  := candShortAvg
+    sl        := avgEntry + candShortRisk
     slActive  := sl
-    tp1       := avgEntry - risk * tp1RR
-    tp2       := avgEntry - risk * tp2RR
+    tp1       := avgEntry - candShortRisk * tp1RR
+    tp2       := avgEntry - candShortRisk * tp2RR
     rrEst     := (tp1RR + tp2RR) / 2.0
-    slPctVal  := (risk / avgEntry) * 100.0
+    slPctVal  := avgEntry > 0 ? (candShortRisk / avgEntry) * 100.0 : 0.0
+    estTpNet  := candShortNet
+    estSlLoss := notionalTotal * (slPctVal / 100.0) + feeTotalUsd
 else if status == "AKTIF" or status == "TP 1 -> BEP"
     if lastDir == "LONG"
         if low <= slActive
@@ -229,9 +275,9 @@ minsLeft      = minsToFunding % 60
 isNearFunding = minsToFunding <= fundingWarnMins
 
 // ==========================================
-// DETAIL INFO PANEL (ADAPTIVE LIGHT / DARK - GROUPED)
+// DETAIL INFO PANEL (ADAPTIVE LIGHT / DARK - v3.2)
 // ==========================================
-var table panel = table.new(position.top_right, 2, 22, border_width=1)
+var table panel = table.new(position.top_right, 2, 25, border_width=1)
 if showTable and barstate.islast
     isLight    = panelTheme == "Light"
     panelBg    = isLight ? color.new(#f8fafc, 5) : color.new(#0b0f17, 15)
@@ -268,10 +314,12 @@ if showTable and barstate.islast
     volTxt    = str.tostring(rvol, "#.2") + "x" + (volStrong ? " (KUAT)" : " (LEMAH)")
     volCol    = volStrong ? cGreen : cMuted
     rsiZone   = rsiVal >= 70 ? " (OB)" : rsiVal <= 30 ? " (OS)" : ""
-    atrTxt    = str.tostring(atrVal, format.mintick) + " (" + str.tostring(atrPct, "#.2") + "%)"
+    atrTxt    = str.tostring(atrVal, format.mintick) + " (" + str.tostring(atrPct, "#.2") + "%" + (atrOk ? ")" : " LOW)")
+    atrCol    = atrOk ? cMuted : cAmber
     isBepOn   = status == "TP 1 -> BEP"
     slLabel   = isBepOn ? "SL (BEP)" : "SL Wajib"
-    slTxt     = na(slActive) ? "-" : isBepOn ? str.tostring(slActive, format.mintick) + " (BEP)" : str.tostring(slActive, format.mintick) + " (-" + str.tostring(slPctVal, "#.2") + "%)"
+    liqWarn   = not na(slPctVal) and leverageVal > 1.0 and slPctVal >= (liqDistPct * 0.75)
+    slTxt     = na(slActive) ? "-" : isBepOn ? str.tostring(slActive, format.mintick) + " (BEP)" : str.tostring(slActive, format.mintick) + " (-" + str.tostring(slPctVal, "#.2") + "%" + (liqWarn ? " ⚠️LIQ" : "") + ")"
     slCol     = isBepOn ? cAmber : cRed
     tp1Pct    = na(tp1) or na(avgEntry) or avgEntry == 0 ? 0.0 : math.abs(tp1 - avgEntry) / avgEntry * 100.0
     tp2Pct    = na(tp2) or na(avgEntry) or avgEntry == 0 ? 0.0 : math.abs(tp2 - avgEntry) / avgEntry * 100.0
@@ -282,6 +330,13 @@ if showTable and barstate.islast
     fundTxt   = not useFunding ? "OFF" : isNearFunding ? "⚠️ " + str.tostring(minsToFunding) + "m LAGI" : str.tostring(hrsLeft) + "j " + str.tostring(minsLeft) + "m"
     fundCol   = not useFunding ? cMuted : cRed
 
+    // Futures 10x sizing & profit target display
+    posInfoTxt   = "$" + str.tostring(balanceUsdt, "#.2") + " | " + str.tostring(leverageVal, "#") + "x ($" + str.tostring(notionalTotal, "#.2") + ")"
+    targetOk     = not na(estTpNet) and estTpNet >= minProfitUsd
+    tpNetTxt     = na(estTpNet) ? "-" : "+$" + str.tostring(estTpNet, "#.2") + (targetOk ? " (✅ ≥$" + str.tostring(minProfitUsd, "#.1") + ")" : " (⚠️ <$" + str.tostring(minProfitUsd, "#.1") + ")")
+    tpNetCol     = na(estTpNet) ? cMuted : targetOk ? cGreen : cAmber
+    slFeeTxt     = na(estSlLoss) ? "-" : "-$" + str.tostring(estSlLoss, "#.2") + " | Fee $" + str.tostring(feeTotalUsd, "#.3")
+
     // Jarak harga sekarang ke target saat trade AKTIF
     inEntryZone = not na(entry1) and not na(entry2) and close >= math.min(entry1, entry2) and close <= math.max(entry1, entry2)
     distTp1     = na(tp1) or close == 0 ? 0.0 : math.abs(tp1 - close) / close * 100.0
@@ -290,8 +345,8 @@ if showTable and barstate.islast
     progCol     = status == "TP 2 HIT" ? cGreen : status == "KENA SL" ? cRed : status == "BEP EXIT" or status == "TP 1 -> BEP" ? cAmber : inEntryZone ? cBlue : cCyan
 
     // Section 0: Status & Info
-    table.cell(panel, 0, 0,  "📌 STATUS & INFO",  text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
-    table.cell(panel, 1, 0,  "",                  text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
+    table.cell(panel, 0, 0,  "📌 STATUS & INFO (v3.2)",  text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
+    table.cell(panel, 1, 0,  "",                         text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
     table.merge_cells(panel, 0, 0, 1, 0)
 
     table.cell(panel, 0, 1,  "Sinyal",        text_color=lblCol, text_size=size.small, text_halign=text.align_left)
@@ -325,11 +380,11 @@ if showTable and barstate.islast
     table.cell(panel, 0, 13, "RSI (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
     table.cell(panel, 1, 13, str.tostring(rsiVal, "#.1") + rsiZone, text_color=cPurple, text_size=size.small, text_halign=text.align_right)
     table.cell(panel, 0, 14, "ATR (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 14, atrTxt,          text_color=cMuted,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 1, 14, atrTxt,          text_color=atrCol,     text_size=size.small, text_halign=text.align_right)
 
-    // Section 2: Levels & Risk
-    table.cell(panel, 0, 15, "🎯 LEVEL & MANAJEMEN RISIKO", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
-    table.cell(panel, 1, 15, "",                           text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
+    // Section 2: Levels, Sizing & Risk
+    table.cell(panel, 0, 15, "🎯 LEVEL & RISIKO (FUTURES)", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
+    table.cell(panel, 1, 15, "",                            text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
     table.merge_cells(panel, 0, 15, 1, 15)
 
     table.cell(panel, 0, 16, "Entry 1 (50%)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
@@ -344,20 +399,28 @@ if showTable and barstate.islast
     table.cell(panel, 1, 20, slTxt,           text_color=slCol,      text_size=size.small, text_halign=text.align_right)
     table.cell(panel, 0, 21, "Est. R:R",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
     table.cell(panel, 1, 21, rrTxt,           text_color=cAmber,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 22, "Modal / Lev",   text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 22, posInfoTxt,      text_color=cBlue,      text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 23, "TP1+TP2 Net",   text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 23, tpNetTxt,        text_color=tpNetCol,   text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 24, "Est. SL / Fee", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 24, slFeeTxt,        text_color=cRed,       text_size=size.small, text_halign=text.align_right)
 
 // ==========================================
 // UNIVERSAL ALERTS & WEBHOOK PAYLOADS
 // ==========================================
-alertcondition(longCond,   title="LONG Signal",     message="🟢 LONG {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
-alertcondition(aplusLong,  title="A+ LONG Signal",  message="🟢★★★ A+ LONG {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
-alertcondition(shortCond,  title="SHORT Signal",    message="🔴 SHORT {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
-alertcondition(aplusShort, title="A+ SHORT Signal", message="🔴★★★ A+ SHORT {{ticker}} ({{interval}}) @ {{close}} | Limit Order + TP/SL")
+alertcondition(longCond,   title="LONG Signal",     message="🟢 LONG {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
+alertcondition(aplusLong,  title="A+ LONG Signal",  message="🟢★★★ A+ LONG {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
+alertcondition(shortCond,  title="SHORT Signal",    message="🔴 SHORT {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
+alertcondition(aplusShort, title="A+ SHORT Signal", message="🔴★★★ A+ SHORT {{ticker}} ({{interval}}) @ {{close}} | Split 2 Entry + TP/SL")
 alertcondition(tp1HitEvt,  title="TP 1 HIT (BEP)",  message="🟡 TP 1 HIT {{ticker}}! Amankan 50% & geser SL ke BEP.")
 
-// Dynamic alert() trigger with JSON Webhook payload
+// Dynamic alert() trigger with JSON Webhook payload (v3.2)
 if longCond
-    jsonMsg = '{"ticker":"' + syminfo.ticker + '","action":"LONG","score":' + str.tostring(longScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "#.2") + ',"atr_pct":' + str.tostring(atrPct, "#.2") + ',"close":' + str.tostring(close) + ',"entry1":' + str.tostring(entry1) + ',"entry2":' + str.tostring(entry2) + ',"tp1":' + str.tostring(tp1) + ',"tp2":' + str.tostring(tp2) + ',"sl":' + str.tostring(sl) + '}'
+    targetMetL = estTpNet >= minProfitUsd ? "true" : "false"
+    jsonMsg = '{"version":"3.2","ticker":"' + syminfo.ticker + '","action":"LONG","score":' + str.tostring(longScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "#.2") + ',"atr_pct":' + str.tostring(atrPct, "#.2") + ',"close":' + str.tostring(close) + ',"entry1":' + str.tostring(entry1) + ',"entry2":' + str.tostring(entry2) + ',"tp1":' + str.tostring(tp1) + ',"tp2":' + str.tostring(tp2) + ',"sl":' + str.tostring(sl) + ',"margin_usd":' + str.tostring(totalMargin, "#.2") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "#.2") + ',"est_sl_loss":' + str.tostring(estSlLoss, "#.2") + ',"target_met":' + targetMetL + '}'
     alert(jsonMsg, alert.freq_once_per_bar_close)
 else if shortCond
-    jsonMsg = '{"ticker":"' + syminfo.ticker + '","action":"SHORT","score":' + str.tostring(shortScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "#.2") + ',"atr_pct":' + str.tostring(atrPct, "#.2") + ',"close":' + str.tostring(close) + ',"entry1":' + str.tostring(entry1) + ',"entry2":' + str.tostring(entry2) + ',"tp1":' + str.tostring(tp1) + ',"tp2":' + str.tostring(tp2) + ',"sl":' + str.tostring(sl) + '}'
+    targetMetS = estTpNet >= minProfitUsd ? "true" : "false"
+    jsonMsg = '{"version":"3.2","ticker":"' + syminfo.ticker + '","action":"SHORT","score":' + str.tostring(shortScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "#.2") + ',"atr_pct":' + str.tostring(atrPct, "#.2") + ',"close":' + str.tostring(close) + ',"entry1":' + str.tostring(entry1) + ',"entry2":' + str.tostring(entry2) + ',"tp1":' + str.tostring(tp1) + ',"tp2":' + str.tostring(tp2) + ',"sl":' + str.tostring(sl) + ',"margin_usd":' + str.tostring(totalMargin, "#.2") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "#.2") + ',"est_sl_loss":' + str.tostring(estSlLoss, "#.2") + ',"target_met":' + targetMetS + '}'
     alert(jsonMsg, alert.freq_once_per_bar_close)

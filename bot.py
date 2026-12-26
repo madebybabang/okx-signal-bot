@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
 """
-OKX Universal Intraday Signal Bot (2-Way LONG / SHORT)
-Universal Edition:
-- Supports ANY pair on OKX (Spot e.g. BTC-USDT, Perpetual Swap e.g. BTC-USDT-SWAP, or custom watchlist)
-- Auto-scan Top Volume pairs if requested (--top N)
-- Confluence Score (0-5) matching Pine Script v6:
-  * EMA 200 Major Trend
-  * ADX (14) >= 18 + DMI (+DI / -DI) Anti-Sideways Filter
+OKX Universal Futures/Spot Signal Bot (v3.1 ULTRA — 2-Way LONG / SHORT)
+Synced with okx_ema_rsi_signal.pine (v3.1 ULTRA):
+- Supports ANY pair on OKX (Perpetual Swap e.g. BTC-USDT-SWAP, Spot e.g. BTC-USDT)
+- Auto-scan Top Volume pairs (--top N)
+- Fixed EMA 200 calculation (fetches up to 300 candles instead of 120)
+- Real Confluence Score (0-7) matching Pine Script v6 v3.1 ULTRA:
+  * EMA 200 Major Trend (LTF)
+  * MTF EMA 200 Confirmation (HTF, default 1H)
+  * EMA Stack (EMA 9 > EMA 21 > EMA 50)
+  * ADX (14) >= 18 + DMI (+DI / -DI) — Mandatory Anti-Sideways Filter
   * VWAP (Volume Weighted Average Price)
   * MACD (12, 26, 9) Momentum & Histogram
-  * Volume Breakout vs Volume SMA(20)
-- True Dynamic ATR(14) calculations for Entry 1, Entry 2, TP 1, TP 2, SL & BEP
-- Star Rating: ★★★ A+ (4-5/5), ★ Strong (3/5), Normal (2/5)
-- Flexible Timeframes (1m, 5m, 15m, 30m, 1H, 4H, 1D)
-- Multi-currency / Custom Balance & Risk Sizing
-- Telegram Alerts + CLI options + Zero external dependencies (Standard Library only)
+  * Relative Volume (RVOL >= 1.15x vs Volume SMA 20)
+- Cooldown Anti-Spam per pair (default 5 bars)
+- Exact Pine v3.1 Split Entry (50% / 50%) via Dynamic ATR(14):
+  * Entry 1 = 0.25x ATR, Entry 2 = 1.50x ATR
+  * SL = max/min(Swing ± 0.2x ATR, AvgEntry ± 1.50x ATR) with min risk 0.8x ATR
+  * TP 1 = 1.20 R:R (50%), TP 2 = 2.20 R:R (50%), Auto BEP after TP 1
+- OKX Futures 10x Leverage Position Sizing, Fee & Net Profit Estimator ($2 target check)
+- Liquidation distance warning + Minimum ATR% volatility filter
+- Zero external dependencies (Python Standard Library only)
 """
 
 import argparse
 import json
-import math
 import os
 import sys
 import time
@@ -30,6 +35,27 @@ from datetime import datetime, timedelta, timezone
 
 OKX_BASE_URL = "https://www.okx.com"
 WIB = timezone(timedelta(hours=7))
+
+BAR_TO_MS = {
+    "1m": 60_000,
+    "3m": 180_000,
+    "5m": 300_000,
+    "15m": 900_000,
+    "30m": 1_800_000,
+    "1H": 3_600_000,
+    "2H": 7_200_000,
+    "4H": 14_400_000,
+    "6H": 21_600_000,
+    "12H": 43_200_000,
+    "1D": 86_400_000,
+}
+
+TF_ALIASES = {
+    "1": "1m", "3": "3m", "5": "5m", "15": "15m", "30": "30m",
+    "60": "1H", "120": "2H", "240": "4H", "360": "6H", "720": "12H",
+    "1h": "1H", "2h": "2H", "4h": "4H", "6h": "6H", "12h": "12H",
+    "1d": "1D", "d": "1D",
+}
 
 
 def load_env(path: str = ".env") -> None:
@@ -45,22 +71,30 @@ def load_env(path: str = ".env") -> None:
             os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
 
 
+def normalize_bar(bar: str) -> str:
+    """Normalizes timeframe input (including Pine minutes like '60') to OKX bar format."""
+    b = bar.strip()
+    if b in BAR_TO_MS:
+        return b
+    return TF_ALIASES.get(b, TF_ALIASES.get(b.lower(), b))
+
+
 def fetch_json(url: str, timeout: int = 12) -> dict:
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "Mozilla/5.0 (compatible; okx-signal-bot/3.0)"}
+        headers={"User-Agent": "Mozilla/5.0 (compatible; okx-signal-bot/3.1)"},
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def normalize_inst_id(symbol: str, default_type: str = "SPOT") -> str:
+def normalize_inst_id(symbol: str, default_type: str = "SWAP") -> str:
     """
     Normalizes user input symbol into a valid OKX instrument ID.
-    e.g. 'BTC' -> 'BTC-USDT'
-         'BTCUSDT' -> 'BTC-USDT'
-         'BTC-USDT' -> 'BTC-USDT'
-         'BTC-USDT-SWAP' -> 'BTC-USDT-SWAP'
+    e.g. 'SOL' -> 'SOL-USDT-SWAP' (when default_type='SWAP')
+         'SOLUSDT' -> 'SOL-USDT-SWAP'
+         'SOL-USDT' -> 'SOL-USDT'
+         'SOL-USDT-SWAP' -> 'SOL-USDT-SWAP'
     """
     s = symbol.strip().upper()
     if s.endswith("-SWAP") or "-USDT-" in s or "-USD-" in s:
@@ -78,26 +112,27 @@ def fetch_top_volume_pairs(limit: int = 10, inst_type: str = "SWAP") -> list[str
     try:
         url = f"{OKX_BASE_URL}/api/v5/market/tickers?instType={inst_type}"
         data = fetch_json(url).get("data", [])
-        # Filter USDT pairs
         filtered = [
             t for t in data
             if ("-USDT" in t["instId"]) and float(t.get("volCcy24h", 0) or 0) > 0
         ]
-        # Sort descending by 24h quote volume
         filtered.sort(key=lambda t: float(t.get("volCcy24h", 0)), reverse=True)
         return [t["instId"] for t in filtered[:limit]]
     except Exception as e:
         print(f"[WARN] Gagal mengambil top volume pairs: {e}")
+        if inst_type == "SWAP":
+            return ["BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "DOGE-USDT-SWAP", "PEPE-USDT-SWAP"]
         return ["BTC-USDT", "ETH-USDT", "SOL-USDT", "DOGE-USDT", "PEPE-USDT"]
 
 
-def fetch_candles(inst_id: str, bar: str = "15m", limit: int = 150) -> list[dict]:
-    """Fetch closed candles from OKX, ordered oldest -> newest."""
-    params = urllib.parse.urlencode({"instId": inst_id, "bar": bar, "limit": limit})
+def fetch_candles(inst_id: str, bar: str = "15m", limit: int = 300) -> list[dict]:
+    """Fetch closed candles from OKX (max 300 per request), ordered oldest -> newest."""
+    norm_bar = normalize_bar(bar)
+    params = urllib.parse.urlencode({"instId": inst_id, "bar": norm_bar, "limit": min(limit, 300)})
     url = f"{OKX_BASE_URL}/api/v5/market/candles?{params}"
     payload = fetch_json(url)
     if payload.get("code") != "0":
-        raise RuntimeError(f"OKX API error for {inst_id}: {payload.get('msg')}")
+        raise RuntimeError(f"OKX API error for {inst_id} ({norm_bar}): {payload.get('msg')}")
 
     raw = payload.get("data", [])
     candles = [
@@ -113,9 +148,8 @@ def fetch_candles(inst_id: str, bar: str = "15m", limit: int = 150) -> list[dict
         for row in raw
     ]
     candles.reverse()
-    # If candle confirmation field is supported, take confirmed or all closed
     confirmed = [c for c in candles if c["confirm"]]
-    return confirmed if len(confirmed) >= 35 else candles[:-1]
+    return confirmed if len(confirmed) >= 40 else candles[:-1]
 
 
 # ==========================================
@@ -223,17 +257,9 @@ def calc_dmi_adx(candles: list[dict], period: int = 14) -> tuple[list[float | No
         up_move = h - ph
         down_move = pl - l
 
-        if up_move > down_move and up_move > 0:
-            dm_plus_list.append(up_move)
-        else:
-            dm_plus_list.append(0.0)
+        dm_plus_list.append(up_move if (up_move > down_move and up_move > 0) else 0.0)
+        dm_minus_list.append(down_move if (down_move > up_move and down_move > 0) else 0.0)
 
-        if down_move > up_move and down_move > 0:
-            dm_minus_list.append(down_move)
-        else:
-            dm_minus_list.append(0.0)
-
-    # Initial sum
     smooth_tr = sum(tr_list[:period])
     smooth_dm_plus = sum(dm_plus_list[:period])
     smooth_dm_minus = sum(dm_minus_list[:period])
@@ -320,6 +346,53 @@ def fmt_price(p: float) -> str:
     return f"{p:,.8f}"
 
 
+def calc_position_metrics(
+    avg_entry: float,
+    tp1: float,
+    tp2: float,
+    sl: float,
+    balance_usdt: float,
+    alloc_pct: float,
+    leverage: float,
+    fee_rt_pct: float,
+) -> dict:
+    """Calculates margin, notional, round-trip fees, and net PnL in USDT."""
+    total_margin = balance_usdt * (alloc_pct / 100.0)
+    entry_margin_each = total_margin / 2.0
+    notional_total = total_margin * leverage
+    entry_notional_each = notional_total / 2.0
+
+    tp1_move = abs(tp1 - avg_entry) / avg_entry if avg_entry > 0 else 0.0
+    tp2_move = abs(tp2 - avg_entry) / avg_entry if avg_entry > 0 else 0.0
+    sl_move = abs(sl - avg_entry) / avg_entry if avg_entry > 0 else 0.0
+
+    fee_total = notional_total * (fee_rt_pct / 100.0)
+    tp1_net = (notional_total * 0.5) * tp1_move - (fee_total * 0.5)
+    tp2_net = (notional_total * 0.5) * tp2_move - (fee_total * 0.5)
+    total_tp_net = tp1_net + tp2_net
+    tp1_bep_net = tp1_net - (fee_total * 0.5)
+    sl_net_loss = notional_total * sl_move + fee_total
+
+    liq_dist_pct = (95.0 / leverage) if leverage > 1.0 else 100.0
+
+    return {
+        "total_margin": total_margin,
+        "entry_margin_each": entry_margin_each,
+        "notional_total": notional_total,
+        "entry_notional_each": entry_notional_each,
+        "fee_total": fee_total,
+        "tp1_pct": tp1_move * 100.0,
+        "tp2_pct": tp2_move * 100.0,
+        "sl_pct": sl_move * 100.0,
+        "tp1_net": tp1_net,
+        "tp2_net": tp2_net,
+        "total_tp_net": total_tp_net,
+        "tp1_bep_net": tp1_bep_net,
+        "sl_net_loss": sl_net_loss,
+        "liq_dist_pct": liq_dist_pct,
+    }
+
+
 def send_telegram(token: str, chat_id: str, text: str) -> None:
     if not token or not chat_id:
         return
@@ -334,16 +407,27 @@ def send_telegram(token: str, chat_id: str, text: str) -> None:
 
 
 # ==========================================
-# UNIVERSAL SIGNAL EVALUATOR
+# UNIVERSAL SIGNAL EVALUATOR (v3.1 ULTRA)
 # ==========================================
 
 def evaluate_signal(
     inst_id: str,
     bar: str = "15m",
-    balance_usdt: float = 15.06,
-    alloc_pct: float = 35.0,
-    min_score_req: int = 2,
+    htf_bar: str = "1H",
+    balance_usdt: float = 9.30,
+    alloc_pct: float = 50.0,
+    leverage: float = 10.0,
+    fee_rt_pct: float = 0.07,
+    min_profit_usd: float = 2.0,
+    require_min_profit: bool = False,
+    min_score_req: int = 4,
     adx_min: float = 18.0,
+    rvol_min: float = 1.15,
+    min_atr_pct: float = 0.35,
+    use_adx_filter: bool = True,
+    use_trend_filter: bool = True,
+    use_mtf_filter: bool = True,
+    use_vwap_filter: bool = False,
     swing_len: int = 8,
     e1_atr_mult: float = 0.25,
     e2_atr_mult: float = 1.50,
@@ -352,17 +436,24 @@ def evaluate_signal(
     tp2_rr: float = 2.20,
 ) -> tuple[str | None, int | None, int, str]:
     """
-    Evaluates signal matching Pine Script v6:
+    Evaluates signal matching okx_ema_rsi_signal.pine (v3.1 ULTRA).
     Returns (signal_dir, candle_ts, confluence_score, formatted_message).
     """
-    candles = fetch_candles(inst_id, bar=bar, limit=120)
-    if len(candles) < 40:
-        return None, None, 0, f"{inst_id}: candle belum cukup ({len(candles)} candle)"
+    bar = normalize_bar(bar)
+    htf_bar = normalize_bar(htf_bar)
+
+    candles = fetch_candles(inst_id, bar=bar, limit=300)
+    if len(candles) < 205:
+        return None, None, 0, f"{inst_id}: candle LTF belum cukup untuk EMA 200 ({len(candles)} candle)"
+
+    htf_candles = fetch_candles(inst_id, bar=htf_bar, limit=300) if use_mtf_filter else []
+    if use_mtf_filter and len(htf_candles) < 205:
+        return None, None, 0, f"{inst_id}: candle HTF ({htf_bar}) belum cukup untuk MTF EMA 200 ({len(htf_candles)} candle)"
 
     closes = [c["close"] for c in candles]
     volumes = [c["vol"] for c in candles]
 
-    # Indicators
+    # LTF Indicators
     ema_fast = calc_ema(closes, 9)
     ema_slow = calc_ema(closes, 21)
     ema_mid = calc_ema(closes, 50)
@@ -374,24 +465,44 @@ def evaluate_signal(
     macd_line, sig_line, macd_hist = calc_macd(closes, 12, 26, 9)
     vwap_val = calc_vwap(candles, lookback=50)
 
-    # Current values
+    # Current LTF values
     curr_close = closes[-1]
     curr_open = candles[-1]["open"]
     curr_ts = candles[-1]["ts"]
-    curr_fast = ema_fast[-1] or curr_close
-    curr_slow = ema_slow[-1] or curr_close
-    prev_fast = ema_fast[-2] or curr_close
-    prev_slow = ema_slow[-2] or curr_close
+    curr_fast = ema_fast[-1] if ema_fast[-1] is not None else curr_close
+    curr_slow = ema_slow[-1] if ema_slow[-1] is not None else curr_close
+    curr_mid = ema_mid[-1] if ema_mid[-1] is not None else curr_slow
+    prev_fast = ema_fast[-2] if ema_fast[-2] is not None else curr_close
+    prev_slow = ema_slow[-2] if ema_slow[-2] is not None else curr_close
+
+    # Real EMA 200 (guaranteed by >=205 candles)
+    curr_trend = ema_trend[-1]
+    if curr_trend is None:
+        return None, curr_ts, 0, f"{inst_id}: EMA 200 LTF belum siap"
+
+    # Real MTF EMA 200
+    mtf_bull = False
+    mtf_bear = False
+    if use_mtf_filter:
+        htf_closes = [c["close"] for c in htf_candles]
+        htf_ema200_series = calc_ema(htf_closes, 200)
+        htf_close = htf_closes[-1]
+        htf_ema200 = htf_ema200_series[-1]
+        if htf_ema200 is None:
+            return None, curr_ts, 0, f"{inst_id}: MTF EMA 200 ({htf_bar}) belum siap"
+        mtf_bull = htf_close > htf_ema200
+        mtf_bear = htf_close < htf_ema200
 
     curr_rsi = rsi[-1] if rsi[-1] is not None else 50.0
     curr_atr = atr[-1] if atr[-1] is not None else (curr_close * 0.015)
+    atr_pct = (curr_atr / curr_close) * 100.0 if curr_close > 0 else 0.0
     curr_vol = volumes[-1]
-    curr_vol_sma = vol_sma[-1] or curr_vol
+    curr_vol_sma = vol_sma[-1] if vol_sma[-1] is not None else 0.0
+    rvol = (curr_vol / curr_vol_sma) if curr_vol_sma > 0 else 0.0
 
-    curr_trend = ema_trend[-1] if ema_trend[-1] is not None else curr_slow
-    curr_adx = adx[-1] if adx[-1] is not None else 20.0
-    curr_dip = di_plus[-1] if di_plus[-1] is not None else 25.0
-    curr_dim = di_minus[-1] if di_minus[-1] is not None else 20.0
+    curr_adx = adx[-1] if adx[-1] is not None else 0.0
+    curr_dip = di_plus[-1] if di_plus[-1] is not None else 0.0
+    curr_dim = di_minus[-1] if di_minus[-1] is not None else 0.0
 
     curr_m_line = macd_line[-1] if macd_line[-1] is not None else 0.0
     curr_s_line = sig_line[-1] if sig_line[-1] is not None else 0.0
@@ -403,9 +514,11 @@ def evaluate_signal(
     swing_low = min(c["low"] for c in lookback_candles)
     swing_high = max(c["high"] for c in lookback_candles)
 
-    # Confluence factors
+    # Confluence factors (0-7) matching Pine v3.1 ULTRA
     trend_bull = curr_close > curr_trend
     trend_bear = curr_close < curr_trend
+    stack_bull = (curr_fast > curr_slow) and (curr_slow > curr_mid)
+    stack_bear = (curr_fast < curr_slow) and (curr_slow < curr_mid)
     adx_ok = curr_adx >= adx_min
     di_bull = adx_ok and (curr_dip > curr_dim)
     di_bear = adx_ok and (curr_dim > curr_dip)
@@ -413,10 +526,12 @@ def evaluate_signal(
     vwap_bear = curr_close < vwap_val
     macd_bull = (curr_m_line > curr_s_line) and (curr_m_hist >= prev_m_hist)
     macd_bear = (curr_m_line < curr_s_line) and (curr_m_hist <= prev_m_hist)
-    vol_strong = curr_vol >= (curr_vol_sma * 1.1)
+    vol_strong = rvol >= rvol_min
 
     long_score = (
         (1 if trend_bull else 0) +
+        (1 if mtf_bull else 0) +
+        (1 if stack_bull else 0) +
         (1 if di_bull else 0) +
         (1 if vwap_bull else 0) +
         (1 if macd_bull else 0) +
@@ -425,46 +540,68 @@ def evaluate_signal(
 
     short_score = (
         (1 if trend_bear else 0) +
+        (1 if mtf_bear else 0) +
+        (1 if stack_bear else 0) +
         (1 if di_bear else 0) +
         (1 if vwap_bear else 0) +
         (1 if macd_bear else 0) +
         (1 if vol_strong else 0)
     )
 
-    # Crossover conditions (Anti-repaint confirmed)
+    # Crossover conditions (confirmed closed candle)
     raw_long = (prev_fast <= prev_slow and curr_fast > curr_slow and 40 < curr_rsi < 68 and curr_close > curr_open)
     raw_short = (prev_fast >= prev_slow and curr_fast < curr_slow and 32 < curr_rsi < 60 and curr_close < curr_open)
 
+    atr_ok = atr_pct >= min_atr_pct
+    long_cond = (
+        atr_ok
+        and raw_long
+        and long_score >= min_score_req
+        and (not use_adx_filter or adx_ok)
+        and (not use_trend_filter or trend_bull)
+        and (not use_mtf_filter or mtf_bull)
+        and (not use_vwap_filter or vwap_bull)
+    )
+    short_cond = (
+        atr_ok
+        and raw_short
+        and short_score >= min_score_req
+        and (not use_adx_filter or adx_ok)
+        and (not use_trend_filter or trend_bear)
+        and (not use_mtf_filter or mtf_bear)
+        and (not use_vwap_filter or vwap_bear)
+    )
+
     signal = None
     score = 0
-    star = ""
     reason = ""
 
-    if raw_long and long_score >= min_score_req and trend_bull and (not adx_ok or di_bull):
+    if long_cond:
         signal = "LONG"
         score = long_score
-        reason = f"EMA9 Golden Cross EMA21 | Skor {score}/5"
-    elif raw_short and short_score >= min_score_req and trend_bear and (not adx_ok or di_bear):
+        reason = f"EMA9 Golden Cross EMA21 | Skor {score}/7"
+    elif short_cond:
         signal = "SHORT"
         score = short_score
-        reason = f"EMA9 Death Cross EMA21 | Skor {score}/5"
+        reason = f"EMA9 Death Cross EMA21 | Skor {score}/7"
 
-    if score >= 4:
+    if score >= 6:
         star = "★★★ A+"
-    elif score == 3:
+    elif score >= 4:
         star = "★ STRONG"
     else:
         star = "NORMAL"
 
     ts_str = datetime.fromtimestamp(curr_ts / 1000, tz=WIB).strftime("%Y-%m-%d %H:%M WIB")
-    alloc_usdt = round(balance_usdt * (alloc_pct / 100.0), 2)
-    entry_split = round(alloc_usdt / 2.0, 2)
+    bias = "BULLISH" if trend_bull else "BEARISH"
+    mtf_tag = f"MTF:{'BULL' if mtf_bull else 'BEAR'}" if use_mtf_filter else "MTF:OFF"
+    disp_score = long_score if trend_bull else short_score
+    state_tag = f"Skor:{disp_score}/7" + ("" if adx_ok else " [SW]") + ("" if atr_ok else " [LOW-ATR]")
 
-    # Status summary line for terminal logs
-    bias = "BULLISH (LONG)" if curr_fast > curr_slow else "BEARISH (SHORT)"
     term_summary = (
-        f"[{ts_str}] {inst_id:<14} ({bar}) | {bias:<15} | "
-        f"Harga: {fmt_price(curr_close):<10} | RSI: {curr_rsi:4.1f} | ADX: {curr_adx:4.1f} | ATR: {fmt_price(curr_atr)}"
+        f"[{ts_str}] {inst_id:<15} ({bar}) | {bias:<7} | {mtf_tag:<8} | {state_tag:<14} | "
+        f"Harga: {fmt_price(curr_close):<10} | RSI: {curr_rsi:4.1f} | ADX: {curr_adx:4.1f} | "
+        f"RVOL: {rvol:4.2f}x | ATR: {atr_pct:4.2f}%"
     )
 
     if signal:
@@ -487,29 +624,64 @@ def evaluate_signal(
             tp1 = avg_entry - risk * tp1_rr
             tp2 = avg_entry - risk * tp2_rr
 
-        sl_pct = (risk / avg_entry) * 100.0
         rr_est = (tp1_rr + tp2_rr) / 2.0
+        pos = calc_position_metrics(
+            avg_entry=avg_entry,
+            tp1=tp1,
+            tp2=tp2,
+            sl=sl,
+            balance_usdt=balance_usdt,
+            alloc_pct=alloc_pct,
+            leverage=leverage,
+            fee_rt_pct=fee_rt_pct,
+        )
+
+        if require_min_profit and pos["total_tp_net"] < min_profit_usd:
+            skip_msg = (
+                f"{term_summary} | [SKIP] Potensi TP bersih ${pos['total_tp_net']:.2f} "
+                f"< target ${min_profit_usd:.2f}"
+            )
+            return None, curr_ts, score, skip_msg
+
+        target_status = (
+            f"✅ TERCAPAI (≥ ${min_profit_usd:.2f})"
+            if pos["total_tp_net"] >= min_profit_usd
+            else f"⚠️ DI BAWAH TARGET (butuh ~2-3x trade atau setup lebih lebar)"
+        )
+
+        liq_warning = ""
+        if leverage > 1.0 and pos["sl_pct"] >= (pos["liq_dist_pct"] * 0.75):
+            liq_warning = (
+                f"\n<b>⚠️ PERINGATAN LIKUIDASI:</b> Jarak SL (-{pos['sl_pct']:.2f}%) terlalu dekat "
+                f"dengan estimasi likuidasi {leverage:g}x (~{pos['liq_dist_pct']:.1f}%). Kecilkan leverage/skip!"
+            )
+
+        lev_label = f"{leverage:g}x" if leverage > 1 else "SPOT 1x"
 
         alert_msg = (
-            f"<b>🚨 SINYAL {signal} {star} — {inst_id} ({bar})</b>\n"
-            f"<b>Konfluensi:</b> {score}/5 | {reason}\n"
-            f"<b>Harga Sekarang:</b> {fmt_price(curr_close)} | RSI: {curr_rsi:.1f} | ADX: {curr_adx:.1f}\n\n"
-            f"<b>📋 Rencana LIMIT ORDER (Pecah 50% / 50%):</b>\n"
-            f"• <b>Entry 1 (50%):</b> {fmt_price(entry1)} (~{entry_split} USDT)\n"
-            f"• <b>Entry 2 (50%):</b> {fmt_price(entry2)} (~{entry_split} USDT)\n"
-            f"• <b>Avg Entry:</b> {fmt_price(avg_entry)}\n\n"
-            f"<b>🎯 Target Profit (TP):</b>\n"
-            f"• <b>TP 1 (Amankan 50%):</b> {fmt_price(tp1)}\n"
-            f"• <b>TP 2 (Sisa 50%):</b> {fmt_price(tp2)}\n\n"
+            f"<b>🚨 SINYAL {signal} {star} — {inst_id} ({bar} | HTF {htf_bar})</b>\n"
+            f"<b>Konfluensi:</b> {score}/7 | {reason}\n"
+            f"<b>Harga:</b> {fmt_price(curr_close)} | RSI: {curr_rsi:.1f} | ADX: {curr_adx:.1f} | RVOL: {rvol:.2f}x | ATR: {atr_pct:.2f}%\n\n"
+            f"<b>📋 Rencana LIMIT ORDER (Pecah 50% / 50% — Pine v3.1):</b>\n"
+            f"• <b>Entry 1 (50%, -{e1_atr_mult:.2f}x ATR):</b> {fmt_price(entry1)} | Margin ~${pos['entry_margin_each']:.2f} (Pos ${pos['entry_notional_each']:.2f})\n"
+            f"• <b>Entry 2 (50%, -{e2_atr_mult:.2f}x ATR):</b> {fmt_price(entry2)} | Margin ~${pos['entry_margin_each']:.2f} (Pos ${pos['entry_notional_each']:.2f})\n"
+            f"• <b>Avg Entry (jika 2x terisi):</b> {fmt_price(avg_entry)} | Total Pos ${pos['notional_total']:.2f} ({lev_label})\n\n"
+            f"<b>🎯 Target Profit (TP) & Est. Bersih (setelah fee ~{fee_rt_pct:.2f}%):</b>\n"
+            f"• <b>TP 1 (50%):</b> {fmt_price(tp1)} (+{pos['tp1_pct']:.2f}%) | Net ~${pos['tp1_net']:.2f}\n"
+            f"• <b>TP 2 (50%):</b> {fmt_price(tp2)} (+{pos['tp2_pct']:.2f}%) | Net ~${pos['tp2_net']:.2f}\n"
+            f"• <b>Total TP1+TP2 (2x entry terisi):</b> ~<b>${pos['total_tp_net']:.2f}</b> — {target_status}\n"
+            f"• <b>Jika TP1 HIT lalu BEP:</b> ~${pos['tp1_bep_net']:.2f}\n"
+            f"<i>(Catatan: jika hanya Entry 1 yang terisi, profit & rugi ≈ 50% dari angka di atas)</i>\n\n"
             f"<b>🛡️ Manajemen Proteksi:</b>\n"
-            f"• <b>SL Wajib:</b> {fmt_price(sl)} (-{sl_pct:.2f}%)\n"
+            f"• <b>SL Wajib:</b> {fmt_price(sl)} (-{pos['sl_pct']:.2f}%) | Est. Rugi ~-${pos['sl_net_loss']:.2f}\n"
             f"• <b>Auto BEP:</b> Setelah TP 1 HIT, geser SL ke {fmt_price(avg_entry)}\n"
-            f"• <b>R:R Est:</b> 1 : {rr_est:.2f}\n\n"
-            f"<i>Saldo Acuan: {balance_usdt:.2f} USDT | Alokasi: {alloc_usdt:.2f} USDT\nWaktu Candle: {ts_str}</i>"
+            f"• <b>Est. Fee Round-Trip:</b> ~${pos['fee_total']:.3f} | <b>R:R Est:</b> 1 : {rr_est:.2f}{liq_warning}\n\n"
+            f"<i>Saldo: ${balance_usdt:.2f} | Margin/Trade: ${pos['total_margin']:.2f} ({alloc_pct:g}%) | {lev_label}\n"
+            f"Waktu Candle: {ts_str}</i>"
         )
         return signal, curr_ts, score, alert_msg
 
-    return None, curr_ts, (long_score if curr_fast > curr_slow else short_score), term_summary
+    return None, curr_ts, disp_score, term_summary
 
 
 # ==========================================
@@ -518,51 +690,116 @@ def evaluate_signal(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="OKX Universal Intraday Signal Bot (Spot & Swap)",
+        description="OKX Universal Futures/Spot Signal Bot (v3.1 ULTRA)",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
         "--pairs",
         type=str,
-        default=os.getenv("PAIRS", "SOL-USDT,DOGE-USDT,PEPE-USDT,EDEN-USDT"),
-        help="Daftar pair pisahkan dengan koma (misal: BTC-USDT,ETH-USDT,SOL-USDT) atau 'top' untuk scan volume tertinggi",
+        default=os.getenv("PAIRS", "SOL-USDT-SWAP,DOGE-USDT-SWAP,PEPE-USDT-SWAP"),
+        help="Daftar pair pisahkan koma (misal: BTC-USDT-SWAP,SOL-USDT-SWAP) atau 'top'",
     )
     parser.add_argument(
         "--top",
         type=int,
         default=0,
-        help="Otomatis ambil N koin dengan volume tertinggi di OKX (misal: --top 10)",
+        help="Otomatis ambil N koin volume tertinggi di OKX (misal: --top 10)",
     )
     parser.add_argument(
         "--inst-type",
         type=str,
-        default=os.getenv("INST_TYPE", "SPOT"),
+        default=os.getenv("INST_TYPE", "SWAP"),
         choices=["SPOT", "SWAP"],
-        help="Tipe market default di OKX (SPOT atau SWAP/Futures)",
+        help="Tipe market default di OKX (SWAP/Futures atau SPOT)",
     )
     parser.add_argument(
         "--timeframe", "--tf",
         type=str,
         default=os.getenv("TIMEFRAME", "15m"),
-        help="Timeframe candle: 1m, 5m, 15m, 30m, 1H, 4H, 1D",
+        help="Timeframe entry (LTF): 1m, 5m, 15m, 30m, 1H, 4H, 1D",
+    )
+    parser.add_argument(
+        "--htf",
+        type=str,
+        default=os.getenv("HTF_TIMEFRAME", "1H"),
+        help="Timeframe konfirmasi MTF EMA 200 (default 1H, sama dengan Pine 60)",
     )
     parser.add_argument(
         "--balance",
         type=float,
-        default=float(os.getenv("BALANCE_USDT", "15.06")),
-        help="Saldo modal acuan (USDT)",
+        default=float(os.getenv("BALANCE_USDT", "9.30")),
+        help="Saldo modal acuan dalam USDT (Rp 150.000 ≈ 9.30 USDT)",
     )
     parser.add_argument(
         "--alloc-pct",
         type=float,
-        default=float(os.getenv("ALLOC_PCT", "35.0")),
-        help="Persentase modal dialokasikan per posisi (misal: 35%%)",
+        default=float(os.getenv("ALLOC_PCT", "50.0")),
+        help="Persentase saldo untuk margin per trade",
+    )
+    parser.add_argument(
+        "--leverage",
+        type=float,
+        default=float(os.getenv("LEVERAGE", "10.0")),
+        help="Leverage Futures (misal: 10 untuk 10x, 1 untuk Spot)",
+    )
+    parser.add_argument(
+        "--fee-pct",
+        type=float,
+        default=float(os.getenv("FEE_ROUNDTRIP_PCT", "0.07")),
+        help="Estimasi total fee round-trip OKX (%%). Default 0.07%% (maker 0.02%% + taker 0.05%%)",
+    )
+    parser.add_argument(
+        "--min-profit-usd",
+        type=float,
+        default=float(os.getenv("MIN_PROFIT_USD", "2.0")),
+        help="Target profit bersih minimal dalam USDT untuk indikator status",
+    )
+    parser.add_argument(
+        "--require-min-profit",
+        action="store_true",
+        default=os.getenv("REQUIRE_MIN_PROFIT", "false").lower() in ("1", "true", "yes"),
+        help="Skip sinyal jika estimasi total TP1+TP2 bersih < --min-profit-usd",
     )
     parser.add_argument(
         "--min-score",
         type=int,
-        default=int(os.getenv("MIN_SCORE", "2")),
-        help="Minimal skor konfluensi untuk kirim alert (2=Normal, 3=Strong, 4=A+)",
+        default=int(os.getenv("MIN_SCORE", "4")),
+        help="Minimal skor konfluensi 0-7 (4=STRONG, 6=A+)",
+    )
+    parser.add_argument(
+        "--adx-min",
+        type=float,
+        default=float(os.getenv("ADX_MIN", "18.0")),
+        help="Minimal ADX anti-sideways (wajib aktif)",
+    )
+    parser.add_argument(
+        "--rvol-min",
+        type=float,
+        default=float(os.getenv("RVOL_MIN", "1.15")),
+        help="Minimal rasio volume (RVOL vs SMA 20)",
+    )
+    parser.add_argument(
+        "--min-atr-pct",
+        type=float,
+        default=float(os.getenv("MIN_ATR_PCT", "0.35")),
+        help="Minimal volatilitas ATR%% untuk melewati koin sideways/mati",
+    )
+    parser.add_argument(
+        "--vwap-filter",
+        action="store_true",
+        default=os.getenv("USE_VWAP_FILTER", "false").lower() in ("1", "true", "yes"),
+        help="Wajibkan harga searah VWAP",
+    )
+    parser.add_argument(
+        "--no-mtf",
+        action="store_true",
+        help="Matikan filter wajib MTF EMA 200 (tidak disarankan)",
+    )
+    parser.add_argument(
+        "--cooldown",
+        type=int,
+        default=int(os.getenv("COOLDOWN_BARS", "5")),
+        help="Cooldown anti-spam antar sinyal per pair (jumlah candle)",
     )
     parser.add_argument(
         "--poll",
@@ -579,7 +816,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--once",
         action="store_true",
-        help="Jalankan pengecekan 1x saja lalu keluar (cocok untuk cron job / quick check)",
+        help="Jalankan pengecekan 1x saja lalu keluar",
     )
     return parser.parse_args()
 
@@ -593,33 +830,40 @@ def main() -> None:
     load_env()
     args = parse_args()
 
+    args.timeframe = normalize_bar(args.timeframe)
+    args.htf = normalize_bar(args.htf)
     tg_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     tg_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-    # Determine pairs
     if args.top > 0 or args.pairs.lower().strip() in ("top", "auto"):
         top_n = args.top if args.top > 0 else 10
-        print(f"[*] Mengambil Top {top_n} pair dengan volume tertinggi dari OKX ({args.inst_type})...")
+        print(f"[*] Mengambil Top {top_n} pair volume tertinggi dari OKX ({args.inst_type})...")
         pairs = fetch_top_volume_pairs(limit=top_n, inst_type=args.inst_type)
     else:
         raw_pairs = [p.strip() for p in args.pairs.split(",") if p.strip()]
         pairs = [normalize_inst_id(p, default_type=args.inst_type) for p in raw_pairs]
 
-    print("=" * 64)
-    print("🚀 OKX Universal Intraday Signal Bot (v3.0 Dynamic ATR + Confluence)")
-    print("=" * 64)
-    print(f"Pairs ({len(pairs)})     : {', '.join(pairs)}")
-    print(f"Timeframe        : {args.timeframe}")
-    print(f"Market Type      : {args.inst_type}")
-    print(f"Saldo Acuan      : {args.balance:.2f} USDT (Alokasi {args.alloc_pct}%/trade)")
-    print(f"Min Konfluensi   : {args.min_score}/5 (A+=4-5, Strong=3, Normal=2)")
-    print(f"Batas SL Harian  : Maksimal {args.daily_sl}x SL")
-    print(f"Interval Loop    : {args.poll} detik")
+    margin_usd = args.balance * (args.alloc_pct / 100.0)
+    pos_usd = margin_usd * (args.leverage if args.inst_type == "SWAP" else 1.0)
+    lev_eff = args.leverage if args.inst_type == "SWAP" else 1.0
+
+    print("=" * 68)
+    print("🚀 OKX Universal Signal Bot v3.1 ULTRA (Sync Pine Script v6)")
+    print("=" * 68)
+    print(f"Pairs ({len(pairs)})      : {', '.join(pairs)}")
+    print(f"Market / TF      : {args.inst_type} | LTF {args.timeframe} | MTF {args.htf} ({'ON' if not args.no_mtf else 'OFF'})")
+    print(f"Saldo & Leverage : ${args.balance:.2f} | Margin {args.alloc_pct:g}% (${margin_usd:.2f}) | {lev_eff:g}x (Pos ${pos_usd:.2f})")
+    print(f"Split Entry Pine : E1 50% (0.25x ATR) | E2 50% (1.50x ATR) | SL 1.50x ATR")
+    print(f"Target Profit    : Min ${args.min_profit_usd:.2f} (Strict filter: {'ON' if args.require_min_profit else 'OFF'}) | Fee RT: {args.fee_pct:.2f}%")
+    print(f"Filter Akurasi   : Skor >= {args.min_score}/7 | ADX >= {args.adx_min:g} | RVOL >= {args.rvol_min:.2f}x | ATR >= {args.min_atr_pct:.2f}%")
+    print(f"Cooldown / Daily : {args.cooldown} candle | Maks SL harian: {args.daily_sl}x")
     print(f"Telegram Notif   : {'✅ AKTIF' if (tg_token and tg_chat_id) else '⚠️ NONAKTIF (Tampil di Terminal Saja)'}")
-    print("=" * 64)
+    print("=" * 68)
     print("Tekan Ctrl+C untuk menghentikan bot.\n")
 
     last_alerted: dict[str, int] = {}
+    bar_ms = BAR_TO_MS.get(args.timeframe, 900_000)
+    cooldown_ms = max(args.cooldown, 0) * bar_ms
 
     try:
         while True:
@@ -628,19 +872,35 @@ def main() -> None:
                     signal, candle_ts, score, msg = evaluate_signal(
                         inst_id=inst_id,
                         bar=args.timeframe,
+                        htf_bar=args.htf,
                         balance_usdt=args.balance,
                         alloc_pct=args.alloc_pct,
+                        leverage=lev_eff,
+                        fee_rt_pct=args.fee_pct,
+                        min_profit_usd=args.min_profit_usd,
+                        require_min_profit=args.require_min_profit,
                         min_score_req=args.min_score,
+                        adx_min=args.adx_min,
+                        rvol_min=args.rvol_min,
+                        min_atr_pct=args.min_atr_pct,
+                        use_adx_filter=True,
+                        use_trend_filter=True,
+                        use_mtf_filter=not args.no_mtf,
+                        use_vwap_filter=args.vwap_filter,
                     )
 
-                    if signal:
-                        # Print highlighted alert
-                        clean_text = msg.replace("<b>", "").replace("</b>", "").replace("<i>", "").replace("</i>", "")
-                        print("\n" + "*" * 50)
-                        print(clean_text)
-                        print("*" * 50 + "\n")
+                    if signal and candle_ts:
+                        prev_ts = last_alerted.get(inst_id)
+                        if prev_ts is not None and (candle_ts - prev_ts) < cooldown_ms:
+                            print(f"[COOLDOWN] {inst_id}: sinyal {signal} dilewati (anti-spam {args.cooldown} candle)")
+                            continue
 
-                        if candle_ts and last_alerted.get(inst_id) != candle_ts:
+                        clean_text = msg.replace("<b>", "").replace("</b>", "").replace("<i>", "").replace("</i>", "")
+                        print("\n" + "*" * 56)
+                        print(clean_text)
+                        print("*" * 56 + "\n")
+
+                        if prev_ts != candle_ts:
                             last_alerted[inst_id] = candle_ts
                             send_telegram(tg_token, tg_chat_id, msg)
                     else:
