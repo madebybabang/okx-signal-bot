@@ -307,41 +307,41 @@ if showTable and barstate.islast
     stackCol  = stackBull ? cGreen : stackBear ? cRed : cAmber
     vwapTxt   = vwapBull ? "DI ATAS" : "DI BAWAH"
     vwapCol   = vwapBull ? cGreen : cRed
-    adxTxt    = str.tostring(adxVal, "#.1") + (adxOk ? " (TREND)" : " (SIDEWAYS)")
+    adxTxt    = str.tostring(adxVal, "0.0") + (adxOk ? " (TREND)" : " (SIDEWAYS)")
     adxCol    = adxOk ? cGreen : cAmber
     macdTxt   = macdBull ? "BULLISH" : macdBear ? "BEARISH" : "NETRAL"
     macdCol   = macdBull ? cGreen : macdBear ? cRed : cAmber
-    volTxt    = str.tostring(rvol, "#.2") + "x" + (volStrong ? " (KUAT)" : " (LEMAH)")
+    volTxt    = str.tostring(rvol, "0.00") + "x" + (volStrong ? " (KUAT)" : " (LEMAH)")
     volCol    = volStrong ? cGreen : cMuted
     rsiZone   = rsiVal >= 70 ? " (OB)" : rsiVal <= 30 ? " (OS)" : ""
-    atrTxt    = str.tostring(atrVal, format.mintick) + " (" + str.tostring(atrPct, "#.2") + "%" + (atrOk ? ")" : " LOW)")
+    atrTxt    = str.tostring(atrVal, format.mintick) + " (" + str.tostring(atrPct, "0.00") + "%" + (atrOk ? ")" : " LOW)")
     atrCol    = atrOk ? cMuted : cAmber
     isBepOn   = status == "TP 1 -> BEP"
     slLabel   = isBepOn ? "SL (BEP)" : "SL Wajib"
     liqWarn   = not na(slPctVal) and leverageVal > 1.0 and slPctVal >= (liqDistPct * 0.75)
-    slTxt     = na(slActive) ? "-" : isBepOn ? str.tostring(slActive, format.mintick) + " (BEP)" : str.tostring(slActive, format.mintick) + " (-" + str.tostring(slPctVal, "#.2") + "%" + (liqWarn ? " ⚠️LIQ" : "") + ")"
+    slTxt     = na(slActive) ? "-" : isBepOn ? str.tostring(slActive, format.mintick) + " (BEP)" : str.tostring(slActive, format.mintick) + " (-" + str.tostring(slPctVal, "0.00") + "%" + (liqWarn ? " ⚠️LIQ" : "") + ")"
     slCol     = isBepOn ? cAmber : cRed
     tp1Pct    = na(tp1) or na(avgEntry) or avgEntry == 0 ? 0.0 : math.abs(tp1 - avgEntry) / avgEntry * 100.0
     tp2Pct    = na(tp2) or na(avgEntry) or avgEntry == 0 ? 0.0 : math.abs(tp2 - avgEntry) / avgEntry * 100.0
-    tp1Txt    = na(tp1) ? "-" : str.tostring(tp1, format.mintick) + " (+" + str.tostring(tp1Pct, "#.2") + "%)"
-    tp2Txt    = na(tp2) ? "-" : str.tostring(tp2, format.mintick) + " (+" + str.tostring(tp2Pct, "#.2") + "%)"
-    rrTxt     = na(rrEst) ? "-" : "1 : " + str.tostring(rrEst, "#.2")
+    tp1Txt    = na(tp1) ? "-" : str.tostring(tp1, format.mintick) + " (+" + str.tostring(tp1Pct, "0.00") + "%)"
+    tp2Txt    = na(tp2) ? "-" : str.tostring(tp2, format.mintick) + " (+" + str.tostring(tp2Pct, "0.00") + "%)"
+    rrTxt     = na(rrEst) ? "-" : "1 : " + str.tostring(rrEst, "0.00")
     sigLabel  = lastDir + gradeTxt + " (" + str.tostring(lastScore) + "/7)"
     fundTxt   = not useFunding ? "OFF" : isNearFunding ? "⚠️ " + str.tostring(minsToFunding) + "m LAGI" : str.tostring(hrsLeft) + "j " + str.tostring(minsLeft) + "m"
     fundCol   = not useFunding ? cMuted : cRed
 
     // Futures 10x sizing & profit target display
-    posInfoTxt   = "$" + str.tostring(balanceUsdt, "#.2") + " | " + str.tostring(leverageVal, "#") + "x ($" + str.tostring(notionalTotal, "#.2") + ")"
+    posInfoTxt   = "$" + str.tostring(balanceUsdt, "0.00") + " | " + str.tostring(leverageVal, "#") + "x ($" + str.tostring(notionalTotal, "0.00") + ")"
     targetOk     = not na(estTpNet) and estTpNet >= minProfitUsd
-    tpNetTxt     = na(estTpNet) ? "-" : "+$" + str.tostring(estTpNet, "#.2") + (targetOk ? " (✅ ≥$" + str.tostring(minProfitUsd, "#.1") + ")" : " (⚠️ <$" + str.tostring(minProfitUsd, "#.1") + ")")
+    tpNetTxt     = na(estTpNet) ? "-" : "+$" + str.tostring(estTpNet, "0.00") + (targetOk ? " (✅ ≥$" + str.tostring(minProfitUsd, "0.0") + ")" : " (⚠️ <$" + str.tostring(minProfitUsd, "0.0") + ")")
     tpNetCol     = na(estTpNet) ? cMuted : targetOk ? cGreen : cAmber
-    slFeeTxt     = na(estSlLoss) ? "-" : "-$" + str.tostring(estSlLoss, "#.2") + " | Fee $" + str.tostring(feeTotalUsd, "#.3")
+    slFeeTxt     = na(estSlLoss) ? "-" : "-$" + str.tostring(estSlLoss, "0.00") + " | Fee $" + str.tostring(feeTotalUsd, "0.000")
 
     // Jarak harga sekarang ke target saat trade AKTIF
     inEntryZone = not na(entry1) and not na(entry2) and close >= math.min(entry1, entry2) and close <= math.max(entry1, entry2)
     distTp1     = na(tp1) or close == 0 ? 0.0 : math.abs(tp1 - close) / close * 100.0
     distTp2     = na(tp2) or close == 0 ? 0.0 : math.abs(tp2 - close) / close * 100.0
-    progTxt     = status == "TP 2 HIT" ? "Selesai (TP 2)" : status == "KENA SL" ? "Selesai (SL)" : status == "BEP EXIT" ? "Selesai (BEP)" : status == "TP 1 -> BEP" ? "Menuju TP2 (" + str.tostring(distTp2, "#.2") + "%)" : status == "AKTIF" ? (inEntryZone ? "Di Zona Entry" : "Menuju TP1 (" + str.tostring(distTp1, "#.2") + "%)") : "-"
+    progTxt     = status == "TP 2 HIT" ? "Selesai (TP 2)" : status == "KENA SL" ? "Selesai (SL)" : status == "BEP EXIT" ? "Selesai (BEP)" : status == "TP 1 -> BEP" ? "Menuju TP2 (" + str.tostring(distTp2, "0.00") + "%)" : status == "AKTIF" ? (inEntryZone ? "Di Zona Entry" : "Menuju TP1 (" + str.tostring(distTp1, "0.00") + "%)") : "-"
     progCol     = status == "TP 2 HIT" ? cGreen : status == "KENA SL" ? cRed : status == "BEP EXIT" or status == "TP 1 -> BEP" ? cAmber : inEntryZone ? cBlue : cCyan
 
     // Section 0: Status & Info
@@ -378,7 +378,7 @@ if showTable and barstate.islast
     table.cell(panel, 0, 12, "Volume (RVOL)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
     table.cell(panel, 1, 12, volTxt,          text_color=volCol,     text_size=size.small, text_halign=text.align_right)
     table.cell(panel, 0, 13, "RSI (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 13, str.tostring(rsiVal, "#.1") + rsiZone, text_color=cPurple, text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 1, 13, str.tostring(rsiVal, "0.0") + rsiZone, text_color=cPurple, text_size=size.small, text_halign=text.align_right)
     table.cell(panel, 0, 14, "ATR (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
     table.cell(panel, 1, 14, atrTxt,          text_color=atrCol,     text_size=size.small, text_halign=text.align_right)
 
@@ -418,9 +418,9 @@ alertcondition(tp1HitEvt,  title="TP 1 HIT (BEP)",  message="🟡 TP 1 HIT {{tic
 // Dynamic alert() trigger with JSON Webhook payload (v3.2)
 if longCond
     targetMetL = estTpNet >= minProfitUsd ? "true" : "false"
-    jsonMsg = '{"version":"3.2","ticker":"' + syminfo.ticker + '","action":"LONG","score":' + str.tostring(longScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "#.2") + ',"atr_pct":' + str.tostring(atrPct, "#.2") + ',"close":' + str.tostring(close) + ',"entry1":' + str.tostring(entry1) + ',"entry2":' + str.tostring(entry2) + ',"tp1":' + str.tostring(tp1) + ',"tp2":' + str.tostring(tp2) + ',"sl":' + str.tostring(sl) + ',"margin_usd":' + str.tostring(totalMargin, "#.2") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "#.2") + ',"est_sl_loss":' + str.tostring(estSlLoss, "#.2") + ',"target_met":' + targetMetL + '}'
+    jsonMsg = '{"version":"3.2","ticker":"' + syminfo.ticker + '","action":"LONG","score":' + str.tostring(longScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "0.00") + ',"atr_pct":' + str.tostring(atrPct, "0.00") + ',"close":' + str.tostring(close) + ',"entry1":' + str.tostring(entry1) + ',"entry2":' + str.tostring(entry2) + ',"tp1":' + str.tostring(tp1) + ',"tp2":' + str.tostring(tp2) + ',"sl":' + str.tostring(sl) + ',"margin_usd":' + str.tostring(totalMargin, "0.00") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "0.00") + ',"est_sl_loss":' + str.tostring(estSlLoss, "0.00") + ',"target_met":' + targetMetL + '}'
     alert(jsonMsg, alert.freq_once_per_bar_close)
 else if shortCond
     targetMetS = estTpNet >= minProfitUsd ? "true" : "false"
-    jsonMsg = '{"version":"3.2","ticker":"' + syminfo.ticker + '","action":"SHORT","score":' + str.tostring(shortScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "#.2") + ',"atr_pct":' + str.tostring(atrPct, "#.2") + ',"close":' + str.tostring(close) + ',"entry1":' + str.tostring(entry1) + ',"entry2":' + str.tostring(entry2) + ',"tp1":' + str.tostring(tp1) + ',"tp2":' + str.tostring(tp2) + ',"sl":' + str.tostring(sl) + ',"margin_usd":' + str.tostring(totalMargin, "#.2") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "#.2") + ',"est_sl_loss":' + str.tostring(estSlLoss, "#.2") + ',"target_met":' + targetMetS + '}'
+    jsonMsg = '{"version":"3.2","ticker":"' + syminfo.ticker + '","action":"SHORT","score":' + str.tostring(shortScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "0.00") + ',"atr_pct":' + str.tostring(atrPct, "0.00") + ',"close":' + str.tostring(close) + ',"entry1":' + str.tostring(entry1) + ',"entry2":' + str.tostring(entry2) + ',"tp1":' + str.tostring(tp1) + ',"tp2":' + str.tostring(tp2) + ',"sl":' + str.tostring(sl) + ',"margin_usd":' + str.tostring(totalMargin, "0.00") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "0.00") + ',"est_sl_loss":' + str.tostring(estSlLoss, "0.00") + ',"target_met":' + targetMetS + '}'
     alert(jsonMsg, alert.freq_once_per_bar_close)
