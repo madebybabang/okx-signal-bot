@@ -1,389 +1,621 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-<title>Universal OKX Signal Dashboard — Dynamic ATR & Confluence</title>
-<style>
-  :root {
-    --bg: #0b0f17;
-    --panel: #131a27;
-    --panel-2: #192233;
-    --border: #253147;
-    --text: #e6edf7;
-    --muted: #8b9bb4;
-    --long: #16c784;
-    --long-bg: rgba(22, 199, 132, 0.14);
-    --short: #ea3943;
-    --short-bg: rgba(234, 57, 67, 0.14);
-    --wait: #f0b90b;
-    --wait-bg: rgba(240, 185, 11, 0.14);
-    --ema9: #22d3ee;
-    --ema21: #f59e0b;
-    --ema200: #94a3b8;
-    --rsi: #a78bfa;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.45;
-    padding: 14px;
-    max-width: 1020px;
-    margin: 0 auto;
-  }
-  header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-  .brand { display: flex; align-items: center; gap: 10px; }
-  .dot {
-    width: 10px; height: 10px; border-radius: 50%;
-    background: var(--long);
-    box-shadow: 0 0 10px var(--long);
-  }
-  .dot.offline { background: var(--wait); box-shadow: 0 0 10px var(--wait); }
-  h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-  .sub { font-size: 12px; color: var(--muted); }
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-    align-items: center;
-  }
-  select, input, button {
-    background: var(--panel);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px 12px;
-    font-size: 13px;
-    outline: none;
-  }
-  select:focus, input:focus { border-color: var(--ema9); }
-  button {
-    cursor: pointer;
-    font-weight: 600;
-    transition: background 0.15s ease;
-  }
-  button:hover { background: var(--panel-2); }
-  button.primary {
-    background: #1f2b40;
-    border-color: #364a6e;
-  }
-  .signal-banner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 16px;
-    border-radius: 14px;
-    border: 1px solid var(--border);
-    background: var(--panel);
-    margin-bottom: 12px;
-  }
-  .signal-banner.LONG { background: var(--long-bg); border-color: rgba(22, 199, 132, 0.45); }
-  .signal-banner.SHORT { background: var(--short-bg); border-color: rgba(234, 57, 67, 0.45); }
-  .signal-banner.WAIT { background: var(--wait-bg); border-color: rgba(240, 185, 11, 0.35); }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 20px;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-  }
-  .LONG .badge { color: var(--long); }
-  .SHORT .badge { color: var(--short); }
-  .WAIT .badge { color: var(--wait); }
-  .reason { font-size: 13px; color: var(--text); margin-top: 2px; }
-  .price-box { text-align: right; }
-  .price-main { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .price-sub { font-size: 12px; color: var(--muted); }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 10px;
-    margin-bottom: 12px;
-  }
-  @media (max-width: 640px) {
-    .grid { grid-template-columns: repeat(2, 1fr); }
-    .price-box { text-align: left; }
-  }
-  .card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 12px;
-  }
-  .card .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .card .val { font-size: 15px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .card .val.green { color: var(--long); }
-  .card .val.red { color: var(--short); }
-  .card .val.cyan { color: var(--ema9); }
-  .card .val.orange { color: var(--ema21); }
-  .chart-card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 12px;
-    margin-bottom: 12px;
-  }
-  .chart-header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-  .legend span { display: inline-flex; align-items: center; gap: 5px; }
-  .swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
-  canvas { width: 100%; display: block; border-radius: 8px; background: #0d131f; }
-  #priceChart { height: 290px; }
-  #rsiChart { height: 95px; margin-top: 8px; }
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td {
-    padding: 9px 10px;
-    text-align: left;
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-  }
-  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
-  .pill {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 700;
-  }
-  .pill.LONG { background: var(--long-bg); color: var(--long); }
-  .pill.SHORT { background: var(--short-bg); color: var(--short); }
-  .notice {
-    font-size: 12px;
-    color: var(--muted);
-    background: var(--panel);
-    border: 1px dashed var(--border);
-    border-radius: 10px;
-    padding: 10px 12px;
-    margin-top: 10px;
-  }
-  .notice strong { color: var(--text); }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="OKX Signal" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>OKX Universal Signal ULTRA — PWA</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --bg-elev: #0d131f;
+      --card: #111827;
+      --card-2: #161f30;
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --long: #10b981;
+      --long-bg: rgba(16, 185, 129, 0.12);
+      --short: #ef4444;
+      --short-bg: rgba(239, 68, 68, 0.12);
+      --wait: #f59e0b;
+      --wait-bg: rgba(245, 158, 11, 0.12);
+      --accent: #22d3ee;
+      --blue: #38bdf8;
+      --purple: #a78bfa;
+      --radius: 14px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: radial-gradient(circle at top right, rgba(34, 211, 238, 0.06), transparent 45%), var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(7, 11, 18, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
+    .brand-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--long); box-shadow: 0 0 8px var(--long); display: inline-block; }
+    .dot.offline { background: var(--wait); box-shadow: 0 0 8px var(--wait); }
+
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tf-pills {
+      display: inline-flex;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .tf-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tf-btn.active { background: var(--card-2); color: var(--accent); border: 1px solid rgba(34,211,238,0.25); }
+
+    button.btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: 0.15s border-color, 0.15s background;
+    }
+    button.btn:hover { border-color: var(--border-hi); background: var(--card-2); }
+    button.btn.primary { background: linear-gradient(135deg, #0ea5e9, #22d3ee); color: #041019; border: none; }
+    button.btn.install { background: linear-gradient(135deg, #10b981, #22d3ee); color: #041019; border: none; }
+    .hidden { display: none !important; }
+
+    /* Main App Shell */
+    .app-shell {
+      flex: 1;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 14px 16px calc(24px + var(--safe-bottom));
+      display: grid;
+      grid-template-columns: 330px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    /* Sidebar Scanner */
+    .sidebar {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 90px);
+      position: sticky;
+      top: 72px;
+      overflow: hidden;
+    }
+    .sidebar-head {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .search-row { display: flex; gap: 6px; }
+    .input {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 13px;
+      outline: none;
+      width: 100%;
+    }
+    .input:focus { border-color: var(--accent); }
+    select.input { width: auto; cursor: pointer; }
+
+    .seg-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      background: var(--card);
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+    }
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 4px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .seg-btn.active { background: var(--card-2); color: var(--text); }
+
+    .scan-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .coin-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .coin-item {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 10px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: 0.12s background, 0.12s border-color;
+    }
+    .coin-item:hover { background: var(--card); border-color: var(--border); }
+    .coin-item.active { background: rgba(34, 211, 238, 0.08); border-color: rgba(34, 211, 238, 0.4); }
+    .coin-name { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .coin-meta { font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+    .coin-right { text-align: right; }
+    .coin-px { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .coin-chg { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .pos { color: var(--long); }
+    .neg { color: var(--short); }
+    .tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--card-2);
+      color: var(--muted);
+    }
+    .tag.LONG { background: var(--long-bg); color: var(--long); }
+    .tag.SHORT { background: var(--short-bg); color: var(--short); }
+    .tag.SW { background: var(--wait-bg); color: var(--wait); }
+
+    /* Main Workspace */
+    .workspace { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+    .signal-hero {
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .signal-hero.LONG { border-color: rgba(16, 185, 129, 0.45); background: linear-gradient(135deg, rgba(16,185,129,0.12), var(--bg-elev)); }
+    .signal-hero.SHORT { border-color: rgba(239, 68, 68, 0.45); background: linear-gradient(135deg, rgba(239,68,68,0.12), var(--bg-elev)); }
+    .signal-hero.WAIT { border-color: rgba(245, 158, 11, 0.35); background: linear-gradient(135deg, rgba(245,158,11,0.08), var(--bg-elev)); }
+
+    .hero-left { display: flex; flex-direction: column; gap: 6px; }
+    .hero-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pair-title { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+    .dir-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+    .dir-pill.LONG { background: var(--long-bg); color: var(--long); border: 1px solid rgba(16,185,129,0.35); }
+    .dir-pill.SHORT { background: var(--short-bg); color: var(--short); border: 1px solid rgba(239,68,68,0.35); }
+    .dir-pill.WAIT { background: var(--wait-bg); color: var(--wait); border: 1px solid rgba(245,158,11,0.35); }
+
+    .score-dots { display: inline-flex; gap: 4px; align-items: center; }
+    .score-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--border-hi); }
+    .score-dot.on { background: var(--accent); box-shadow: 0 0 6px rgba(34,211,238,0.5); }
+    .hero-reason { font-size: 12.5px; color: var(--muted); }
+
+    .hero-right { text-align: right; }
+    .hero-price { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .hero-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Settings Strip */
+    .settings-strip {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .field input { width: 78px; padding: 6px 8px; text-align: right; }
+
+    /* KPI Cards */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .kpi-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .kpi-lbl { font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+    .kpi-val { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.35; }
+    .kpi-sub { font-size: 11px; color: var(--dim); margin-top: 3px; }
+    .c-long { color: var(--long); }
+    .c-short { color: var(--short); }
+    .c-cyan { color: var(--accent); }
+    .c-blue { color: var(--blue); }
+    .c-amber { color: var(--wait); }
+
+    /* Chart Panel */
+    .panel {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .panel-title { font-size: 13px; font-weight: 700; }
+    .legend { display: flex; gap: 10px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+    .legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+
+    canvas { width: 100%; display: block; }
+    #priceChart { height: 340px; }
+    #rsiChart { height: 105px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+
+    /* Confluence Chips */
+    .conf-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .conf-chip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+    }
+    .conf-chip .k { font-size: 10px; color: var(--muted); }
+    .conf-chip .v { font-size: 12px; font-weight: 700; margin-top: 3px; }
+    .conf-chip.bull { border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.06); }
+    .conf-chip.bear { border-color: rgba(239,68,68,0.35); background: rgba(239,68,68,0.06); }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; font-size: 11px; }
+
+    .tip {
+      background: rgba(34, 211, 238, 0.06);
+      border: 1px solid rgba(34, 211, 238, 0.22);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+
+    /* Mobile Bottom Navigation */
+    .mobile-nav {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background: rgba(7, 11, 18, 0.94);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      padding: 6px 12px calc(6px + var(--safe-bottom));
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .m-nav-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .m-nav-btn.active { background: var(--card-2); color: var(--accent); }
+
+    @media (max-width: 1024px) {
+      .app-shell { grid-template-columns: 280px 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .conf-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 780px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+        padding-bottom: calc(74px + var(--safe-bottom));
+      }
+      .sidebar { height: calc(100vh - 150px); position: static; }
+      .sidebar.mob-hidden, .workspace.mob-hidden { display: none; }
+      .mobile-nav { display: grid; }
+      .conf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #priceChart { height: 270px; }
+    }
+  </style>
 </head>
 <body>
 
 <header>
   <div class="brand">
-    <div id="statusDot" class="dot"></div>
+    <img src="./icon.svg" alt="OKX Signal" />
     <div>
-      <h1>Universal OKX Signal Dashboard</h1>
-      <div class="sub" id="statusText">Menghubungkan ke OKX public API...</div>
+      <div class="brand-title">OKX Universal Signal ULTRA</div>
+      <div class="brand-sub">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">Menghubungkan OKX API...</span>
+      </div>
     </div>
   </div>
-  <div style="display:flex; gap:8px; align-items:center;">
-    <button id="refreshBtn" class="primary">Refresh</button>
-    <button id="autoBtn">Auto: ON</button>
+
+  <div class="header-actions">
+    <div class="tf-pills" id="tfPills">
+      <button class="tf-btn" data-tf="5m">5m</button>
+      <button class="tf-btn active" data-tf="15m">15m</button>
+      <button class="tf-btn" data-tf="1H">1H</button>
+      <button class="tf-btn" data-tf="4H">4H</button>
+    </div>
+    <button id="refreshBtn" class="btn primary">↻ Refresh</button>
+    <button id="autoBtn" class="btn">Auto: ON</button>
+    <button id="installBtn" class="btn install hidden">⬇ Install App</button>
   </div>
 </header>
 
-<div class="controls">
-  <input id="pairInput" list="pairPresets" value="BTC-USDT-SWAP" placeholder="Ketik koin apa saja (misal: SOL, PEPE-USDT-SWAP)" style="width:210px;" />
-  <datalist id="pairPresets">
-    <option value="BTC-USDT-SWAP"></option>
-    <option value="ETH-USDT-SWAP"></option>
-    <option value="SOL-USDT-SWAP"></option>
-    <option value="BTC-USDT"></option>
-  </datalist>
-
-  <select id="tfSelect">
-    <option value="5m">5m</option>
-    <option value="15m" selected>15m</option>
-    <option value="1H">1H</option>
-    <option value="4H">4H</option>
-  </select>
-
-  <input id="capitalInput" type="number" value="0" min="0" step="5" title="Modal dalam USDT (0 = mode universal % / ROE)" style="width:90px;" />
-  <span style="font-size:12px; color:var(--muted); align-self:center;">Modal (0=Univ)</span>
-
-  <input id="allocInput" type="number" value="50" min="5" max="100" step="5" title="Alokasi % per posisi" style="width:65px;" />
-  <span style="font-size:12px; color:var(--muted); align-self:center;">% Alloc</span>
-
-  <input id="levInput" type="number" value="10" min="1" max="125" step="1" title="Leverage Futures (1 = Spot)" style="width:60px;" />
-  <span style="font-size:12px; color:var(--muted); align-self:center;">Lev x</span>
-</div>
-
-<div id="signalBanner" class="signal-banner WAIT">
-  <div>
-    <div class="badge" id="signalBadge">⏳ WAIT / NEUTRAL</div>
-    <div class="reason" id="signalReason">Memuat data candle dari OKX...</div>
-  </div>
-  <div class="price-box">
-    <div class="price-main" id="priceMain">—</div>
-    <div class="price-sub" id="priceSub">Pair · Timeframe</div>
-  </div>
-</div>
-
-<div class="grid">
-  <div class="card">
-    <div class="label">Entry 1 / Entry 2 (Dynamic ATR)</div>
-    <div class="val cyan" id="entryVal">—</div>
-  </div>
-  <div class="card">
-    <div class="label">TP 1 / TP 2 (Dynamic ATR)</div>
-    <div class="val green" id="tpVal">—</div>
-  </div>
-  <div class="card">
-    <div class="label">SL Wajib (Dynamic ATR)</div>
-    <div class="val red" id="slVal">—</div>
-  </div>
-  <div class="card">
-    <div class="label">Posisi (50% / 50%)</div>
-    <div class="val" id="posVal">—</div>
-  </div>
-</div>
-
-<div class="chart-card">
-  <div class="chart-header">
-    <div class="legend">
-      <span><i class="swatch" style="background:var(--ema9)"></i> EMA 9</span>
-      <span><i class="swatch" style="background:var(--ema21)"></i> EMA 21</span>
-      <span><i class="swatch" style="background:var(--ema200)"></i> EMA 200</span>
-      <span><i class="swatch" style="background:var(--rsi)"></i> RSI 14</span>
-      <span style="color:var(--long)">▲ LONG</span>
-      <span style="color:var(--short)">▼ SHORT</span>
+<main class="app-shell">
+  <!-- Sidebar Scanner (All OKX Coins, Zero Limit) -->
+  <aside class="sidebar" id="sidebarPane">
+    <div class="sidebar-head">
+      <div class="search-row">
+        <input id="coinSearch" class="input" placeholder="Cari semua koin OKX (SOL, PEPE...)" />
+        <select id="marketFilter" class="input" title="Tipe Market">
+          <option value="SWAP" selected>SWAP</option>
+          <option value="SPOT">SPOT</option>
+          <option value="ALL">ALL</option>
+        </select>
+      </div>
+      <div class="seg-tabs" id="listTabs">
+        <button class="seg-btn active" data-tab="all">Semua</button>
+        <button class="seg-btn" data-tab="signals">Sinyal</button>
+        <button class="seg-btn" data-tab="gainers">Top %</button>
+        <button class="seg-btn" data-tab="fav">Favorit</button>
+      </div>
+      <div class="scan-bar">
+        <span id="pairCountInfo">Memuat daftar koin...</span>
+        <button id="scanTopBtn" class="btn" style="padding:4px 8px; font-size:11px;">⚡ Scan Top 20</button>
+      </div>
     </div>
-    <div id="rsiReadout">RSI(14): — | ATR(14): —</div>
-  </div>
-  <canvas id="priceChart"></canvas>
-  <canvas id="rsiChart"></canvas>
-</div>
+    <div class="coin-list" id="coinList"></div>
+  </aside>
 
-<div class="chart-card">
-  <div class="chart-header">
-    <strong style="color:var(--text);">Riwayat Sinyal Terbaru (di chart ini)</strong>
-    <span id="sigCount">0 sinyal</span>
-  </div>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Waktu</th>
-          <th>Sinyal</th>
-          <th>Skor</th>
-          <th>Harga</th>
-          <th>RSI(14)</th>
-          <th>Entry Avg</th>
-          <th>TP 1 / TP 2</th>
-          <th>SL Wajib</th>
-        </tr>
-      </thead>
-      <tbody id="signalTable">
-        <tr><td colspan="8" style="color:var(--muted);">Belum ada data.</td></tr>
-      </tbody>
-    </table>
-  </div>
-</div>
+  <!-- Main Chart & Signal Workspace -->
+  <section class="workspace" id="workspacePane">
+    <div id="signalBanner" class="signal-hero WAIT">
+      <div class="hero-left">
+        <div class="hero-top">
+          <span class="pair-title" id="pairTitle">BTC-USDT-SWAP</span>
+          <span class="dir-pill WAIT" id="signalBadge">⏳ WAIT / NEUTRAL</span>
+          <div class="score-dots" id="scoreDots" title="Skor Konfluensi"></div>
+          <button id="favBtn" class="btn" style="padding:4px 8px; font-size:11px;" title="Tambah ke Favorit">☆</button>
+        </div>
+        <div class="hero-reason" id="signalReason">Memuat 300 candle dari OKX...</div>
+      </div>
+      <div class="hero-right">
+        <div class="hero-price" id="priceMain">—</div>
+        <div class="hero-sub" id="priceSub">15m · Live OKX</div>
+      </div>
+    </div>
 
-<div class="notice">
-  <strong>💡 Petunjuk Trading Universal:</strong> Gunakan <strong>Limit Order</strong> dengan split entry 2x (50% / 50%) dan split TP 2x (50% / 50%). Setelah <strong>TP 1 HIT</strong>, geser Stop Loss (SL) otomatis ke <strong>BEP (Break-Even Price)</strong>. Disiplin maksimal 2x terkena SL per hari.
-</div>
+    <div class="settings-strip">
+      <div class="field">
+        <span>Modal USDT (0=Univ)</span>
+        <input id="capitalInput" class="input" type="number" value="0" min="0" step="5" />
+      </div>
+      <div class="field">
+        <span>Alokasi %</span>
+        <input id="allocInput" class="input" type="number" value="50" min="5" max="100" step="5" />
+      </div>
+      <div class="field">
+        <span>Leverage</span>
+        <input id="levInput" class="input" type="number" value="10" min="1" max="125" step="1" />
+      </div>
+      <div class="field">
+        <span>Pair Custom</span>
+        <input id="pairInput" class="input" value="BTC-USDT-SWAP" style="width:140px; text-align:left;" />
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-lbl">Limit Entry 1 / 2 (50% / 50%)</div>
+        <div class="kpi-val c-cyan" id="entryVal">—</div>
+        <div class="kpi-sub" id="avgEntrySub">Avg Entry: —</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Target Profit (TP 1 / TP 2)</div>
+        <div class="kpi-val c-long" id="tpVal">—</div>
+        <div class="kpi-sub" id="tpPctSub">R:R 1.20 / 2.20</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Stop Loss Wajib & Auto BEP</div>
+        <div class="kpi-val c-short" id="slVal">—</div>
+        <div class="kpi-sub" id="slSub">Geser ke BEP saat TP1 Hit</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">Estimasi Posisi / ROE</div>
+        <div class="kpi-val c-blue" id="posVal">—</div>
+        <div class="kpi-sub" id="atrSub">ATR(14): — | ADX: —</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Konfluensi Tren & Momentum (Sinkron Pine v3.3 / bot.py)</div>
+        <div class="kpi-sub" id="rsiReadout" style="margin:0;">RSI(14): —</div>
+      </div>
+      <div class="conf-grid" id="confGrid"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title" id="chartTitle">Chart Harga & Level Eksekusi</div>
+        <div class="legend">
+          <span><i class="swatch" style="background:#22d3ee"></i>EMA 9</span>
+          <span><i class="swatch" style="background:#f59e0b"></i>EMA 21</span>
+          <span><i class="swatch" style="background:#94a3b8"></i>EMA 200</span>
+          <span><i class="swatch" style="background:#10b981"></i>TP1/2</span>
+          <span><i class="swatch" style="background:#ef4444"></i>SL</span>
+        </div>
+      </div>
+      <canvas id="priceChart"></canvas>
+      <canvas id="rsiChart"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Riwayat Crossover Terbaru (300 Candle)</div>
+        <div class="kpi-sub" id="sigCount" style="margin:0;">0 sinyal</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>Arah</th>
+              <th>Skor</th>
+              <th>Harga</th>
+              <th>RSI</th>
+              <th>Avg Entry</th>
+              <th>TP 1 / TP 2</th>
+              <th>SL Wajib</th>
+            </tr>
+          </thead>
+          <tbody id="signalTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tip">
+      <strong>💡 Panduan Universal PWA:</strong> Klik koin mana saja di panel kiri (tanpa batasan koin) atau gunakan <strong>⚡ Scan Top 20</strong> untuk memindai sinyal aktif langsung di browser. Gunakan <strong>Limit Order Split 50% / 50%</strong> dan geser SL ke <strong>BEP (Avg Entry)</strong> setelah <strong>TP 1 HIT</strong>.
+    </div>
+  </section>
+</main>
+
+<nav class="mobile-nav" id="mobileNav">
+  <button class="m-nav-btn active" data-view="chart">📈 Chart & Plan</button>
+  <button class="m-nav-btn" data-view="scanner">🔍 Semua Koin</button>
+  <button class="m-nav-btn" data-view="scan20">⚡ Scan Top 20</button>
+</nav>
 
 <script>
-let autoRefresh = true;
-let timerId = null;
-
 const $ = (id) => document.getElementById(id);
 
+const state = {
+  pair: localStorage.getItem("okx_pair") || "BTC-USDT-SWAP",
+  tf: localStorage.getItem("okx_tf") || "15m",
+  market: localStorage.getItem("okx_market") || "SWAP",
+  tab: "all",
+  auto: true,
+  tickers: [],
+  scanResults: new Map(), // instId -> { dir, score, adx, rsi }
+  favs: new Set(JSON.parse(localStorage.getItem("okx_favs") || '["BTC-USDT-SWAP","ETH-USDT-SWAP","SOL-USDT-SWAP"]')),
+  deferredPrompt: null,
+};
+
+$("pairInput").value = state.pair;
+$("marketFilter").value = state.market;
+
+// PWA Service Worker & Install Prompt
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  state.deferredPrompt = e;
+  $("installBtn").classList.remove("hidden");
+});
+$("installBtn").addEventListener("click", async () => {
+  if (!state.deferredPrompt) return;
+  state.deferredPrompt.prompt();
+  await state.deferredPrompt.userChoice;
+  state.deferredPrompt = null;
+  $("installBtn").classList.add("hidden");
+});
+
 function fmtPrice(p) {
-  if (!Number.isFinite(p)) return "—";
+  if (!Number.isFinite(p)) return "-";
   if (p >= 1000) return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (p >= 1) return p.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 4 });
-  if (p >= 0.01) return p.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 5 });
+  if (p >= 0.001) return p.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
   return p.toLocaleString("en-US", { minimumFractionDigits: 6, maximumFractionDigits: 8 });
-}
-
-function calcEMA(values, period) {
-  const out = new Array(values.length).fill(null);
-  if (values.length < period) return out;
-  const k = 2 / (period + 1);
-  let sum = 0;
-  for (let i = 0; i < period; i++) sum += values[i];
-  out[period - 1] = sum / period;
-  for (let i = period; i < values.length; i++) {
-    out[i] = values[i] * k + out[i - 1] * (1 - k);
-  }
-  return out;
-}
-
-function calcRSI(values, period = 14) {
-  const out = new Array(values.length).fill(null);
-  if (values.length <= period) return out;
-  let gains = 0, losses = 0;
-  for (let i = 1; i <= period; i++) {
-    const d = values[i] - values[i - 1];
-    if (d >= 0) gains += d; else losses -= d;
-  }
-  let avgGain = gains / period;
-  let avgLoss = losses / period;
-  out[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
-  for (let i = period + 1; i < values.length; i++) {
-    const d = values[i] - values[i - 1];
-    const g = d > 0 ? d : 0;
-    const l = d < 0 ? -d : 0;
-    avgGain = (avgGain * (period - 1) + g) / period;
-    avgLoss = (avgLoss * (period - 1) + l) / period;
-    out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
-  }
-  return out;
-}
-
-function calcATR(candles, period = 14) {
-  const out = new Array(candles.length).fill(null);
-  if (candles.length <= period) return out;
-  let trSum = candles[0].high - candles[0].low;
-  for (let i = 1; i <= period; i++) {
-    const h = candles[i].high, l = candles[i].low, pc = candles[i - 1].close;
-    trSum += Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
-  }
-  let atr = trSum / period;
-  out[period] = atr;
-  for (let i = period + 1; i < candles.length; i++) {
-    const h = candles[i].high, l = candles[i].low, pc = candles[i - 1].close;
-    const tr = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
-    atr = (atr * (period - 1) + tr) / period;
-    out[i] = atr;
-  }
-  return out;
-}
-
-function generateDemoCandles(pair) {
-  const uppercasePair = pair.toUpperCase();
-  const base = uppercasePair.startsWith("BTC") ? 48350 : uppercasePair.startsWith("ETH") ? 1530 : uppercasePair.startsWith("SOL") ? 59.8 : uppercasePair.startsWith("XRP") ? 2.25 : 0.00000388;
-  const candles = [];
-  let price = base;
-  const now = Date.now();
-  for (let i = 119; i >= 0; i--) {
-    const wave = Math.sin(i / 6) * 0.008 + (Math.random() - 0.5) * 0.012;
-    const open = price;
-    const close = open * (1 + wave);
-    const high = Math.max(open, close) * (1 + Math.random() * 0.006);
-    const low = Math.min(open, close) * (1 - Math.random() * 0.006);
-    candles.push({ ts: now - i * 15 * 60 * 1000, open, high, low, close });
-    price = close;
-  }
-  return candles;
 }
 
 function normalizePair(raw) {
@@ -394,351 +626,676 @@ function normalizePair(raw) {
   return `${s}-USDT-SWAP`;
 }
 
-async function loadAllOKXPairs() {
-  try {
-    const [swapRes, spotRes] = await Promise.all([
-      fetch("https://www.okx.com/api/v5/market/tickers?instType=SWAP").then(r => r.json()),
-      fetch("https://www.okx.com/api/v5/market/tickers?instType=SPOT").then(r => r.json()),
-    ]);
-    const all = [...(swapRes.data || []), ...(spotRes.data || [])]
-      .filter(t => Number(t.volCcy24h || 0) > 0)
-      .sort((a, b) => Number(b.volCcy24h || 0) - Number(a.volCcy24h || 0));
-    const seen = new Set();
-    const dl = $("pairPresets");
-    const frag = document.createDocumentFragment();
-    all.forEach(t => {
-      if (!seen.has(t.instId)) {
-        seen.add(t.instId);
-        const opt = document.createElement("option");
-        opt.value = t.instId;
-        frag.appendChild(opt);
-      }
-    });
-    if (seen.size > 0) {
-      dl.innerHTML = "";
-      dl.appendChild(frag);
-    }
-  } catch (_) {
-    // Tetap gunakan fallback datalist jika offline / CORS
+// Technical Indicators (Aligned with bot.py & Pine v3.3)
+function calcEMA(values, period) {
+  const k = 2 / (period + 1);
+  const out = new Array(values.length).fill(null);
+  if (values.length < period) return out;
+  let sum = 0;
+  for (let i = 0; i < period; i++) sum += values[i];
+  let prev = sum / period;
+  out[period - 1] = prev;
+  for (let i = period; i < values.length; i++) {
+    prev = values[i] * k + prev * (1 - k);
+    out[i] = prev;
   }
+  return out;
 }
 
-async function fetchOKX(pair, bar) {
+function calcSMA(values, period) {
+  const out = new Array(values.length).fill(null);
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i];
+    if (i >= period) sum -= values[i - period];
+    if (i >= period - 1) out[i] = sum / period;
+  }
+  return out;
+}
+
+function calcRSI(values, period = 14) {
+  const out = new Array(values.length).fill(null);
+  if (values.length <= period) return out;
+  let gains = 0, losses = 0;
+  for (let i = 1; i <= period; i++) {
+    const diff = values[i] - values[i - 1];
+    if (diff >= 0) gains += diff; else losses -= diff;
+  }
+  let avgG = gains / period, avgL = losses / period;
+  out[period] = avgL === 0 ? 100 : 100 - 100 / (1 + avgG / avgL);
+  for (let i = period + 1; i < values.length; i++) {
+    const diff = values[i] - values[i - 1];
+    avgG = (avgG * (period - 1) + (diff > 0 ? diff : 0)) / period;
+    avgL = (avgL * (period - 1) + (diff < 0 ? -diff : 0)) / period;
+    out[i] = avgL === 0 ? 100 : 100 - 100 / (1 + avgG / avgL);
+  }
+  return out;
+}
+
+function calcATR(candles, period = 14) {
+  const out = new Array(candles.length).fill(null);
+  if (candles.length <= period) return out;
+  let trSum = 0;
+  for (let i = 1; i <= period; i++) {
+    const h = candles[i].high, l = candles[i].low, pc = candles[i - 1].close;
+    trSum += Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+  }
+  let prev = trSum / period;
+  out[period] = prev;
+  for (let i = period + 1; i < candles.length; i++) {
+    const h = candles[i].high, l = candles[i].low, pc = candles[i - 1].close;
+    const tr = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+    prev = (prev * (period - 1) + tr) / period;
+    out[i] = prev;
+  }
+  return out;
+}
+
+function calcDMI_ADX(candles, period = 14) {
+  const n = candles.length;
+  const diP = new Array(n).fill(0), diM = new Array(n).fill(0), adx = new Array(n).fill(0);
+  if (n <= period * 2) return { diP, diM, adx };
+  let smTR = 0, smP = 0, smM = 0;
+  const dxArr = new Array(n).fill(0);
+  for (let i = 1; i < n; i++) {
+    const h = candles[i].high, l = candles[i].low, pc = candles[i - 1].close;
+    const up = h - candles[i - 1].high, dn = candles[i - 1].low - l;
+    const pDM = up > dn && up > 0 ? up : 0;
+    const mDM = dn > up && dn > 0 ? dn : 0;
+    const tr = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+    if (i <= period) {
+      smTR += tr; smP += pDM; smM += mDM;
+      if (i === period && smTR > 0) {
+        diP[i] = 100 * (smP / smTR);
+        diM[i] = 100 * (smM / smTR);
+        const s = diP[i] + diM[i];
+        dxArr[i] = s > 0 ? 100 * Math.abs(diP[i] - diM[i]) / s : 0;
+      }
+    } else {
+      smTR = smTR - smTR / period + tr;
+      smP = smP - smP / period + pDM;
+      smM = smM - smM / period + mDM;
+      if (smTR > 0) {
+        diP[i] = 100 * (smP / smTR);
+        diM[i] = 100 * (smM / smTR);
+        const s = diP[i] + diM[i];
+        dxArr[i] = s > 0 ? 100 * Math.abs(diP[i] - diM[i]) / s : 0;
+      }
+    }
+  }
+  let adxSum = 0;
+  for (let i = period; i < period * 2; i++) adxSum += dxArr[i];
+  adx[period * 2 - 1] = adxSum / period;
+  for (let i = period * 2; i < n; i++) {
+    adx[i] = (adx[i - 1] * (period - 1) + dxArr[i]) / period;
+  }
+  return { diP, diM, adx };
+}
+
+function calcMACD(closes) {
+  const ema12 = calcEMA(closes, 12);
+  const ema26 = calcEMA(closes, 26);
+  const line = closes.map((_, i) => (ema12[i] !== null && ema26[i] !== null) ? ema12[i] - ema26[i] : null);
+  const validStart = line.findIndex(v => v !== null);
+  const sig = new Array(closes.length).fill(null);
+  if (validStart >= 0) {
+    const sub = calcEMA(line.slice(validStart), 9);
+    for (let i = 0; i < sub.length; i++) sig[validStart + i] = sub[i];
+  }
+  const hist = line.map((v, i) => (v !== null && sig[i] !== null) ? v - sig[i] : null);
+  return { line, sig, hist };
+}
+
+function calcVWAP(candles, lookback = 50) {
+  const slice = candles.slice(-lookback);
+  let pv = 0, v = 0;
+  for (const c of slice) {
+    const tp = (c.high + c.low + c.close) / 3;
+    const vol = Math.max(c.vol || 1, 0.00001);
+    pv += tp * vol;
+    v += vol;
+  }
+  return v > 0 ? pv / v : candles[candles.length - 1].close;
+}
+
+async function fetchOKXCandles(pair, bar) {
   const url = `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(pair)}&bar=${encodeURIComponent(bar)}&limit=300`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();
-  if (json.code !== "0" || !Array.isArray(json.data)) throw new Error(json.msg || "OKX error");
+  if (json.code !== "0" || !Array.isArray(json.data) || !json.data.length) throw new Error(json.msg || "No data");
   return json.data.map(r => ({
     ts: Number(r[0]),
     open: Number(r[1]),
     high: Number(r[2]),
     low: Number(r[3]),
-    close: Number(r[4])
+    close: Number(r[4]),
+    vol: Number(r[5] || 0),
   })).reverse();
 }
 
-function detectSignals(candles, ema9, ema21, ema200, rsi, atr) {
-  const signals = [];
-  for (let i = 25; i < candles.length; i++) {
-    if (!ema9[i - 1] || !ema21[i - 1] || !ema9[i] || !ema21[i] || !rsi[i] || !atr[i]) continue;
-    const up = ema9[i - 1] <= ema21[i - 1] && ema9[i] > ema21[i] && rsi[i] < 68 && rsi[i] > 40 && candles[i].close > candles[i].open;
-    const dn = ema9[i - 1] >= ema21[i - 1] && ema9[i] < ema21[i] && rsi[i] > 32 && rsi[i] < 60 && candles[i].close < candles[i].open;
-    
-    if (up || dn) {
-      const type = up ? "LONG" : "SHORT";
-      const trendOk = up ? (ema200[i] ? candles[i].close > ema200[i] : true) : (ema200[i] ? candles[i].close < ema200[i] : true);
-      const score = 2 + (trendOk ? 1 : 0) + (rsi[i] > 45 && rsi[i] < 60 ? 1 : 0);
-      const curAtr = atr[i];
-      const close = candles[i].close;
-      
-      let e1, e2, tp1, tp2, sl;
-      if (type === "LONG") {
-        e1 = close - curAtr * 0.25;
-        e2 = close - curAtr * 1.50;
-        const avgE = (e1 + e2) / 2;
-        sl = avgE - curAtr * 1.50;
-        tp1 = avgE + curAtr * 1.50 * 1.20;
-        tp2 = avgE + curAtr * 1.50 * 2.20;
-      } else {
-        e1 = close + curAtr * 0.25;
-        e2 = close + curAtr * 1.50;
-        const avgE = (e1 + e2) / 2;
-        sl = avgE + curAtr * 1.50;
-        tp1 = avgE - curAtr * 1.50 * 1.20;
-        tp2 = avgE - curAtr * 1.50 * 2.20;
-      }
-      
-      signals.push({ idx: i, type, score, ts: candles[i].ts, price: close, rsi: rsi[i], e1, e2, tp1, tp2, sl });
-    }
+function generateDemoCandles(pair) {
+  const u = pair.toUpperCase();
+  const base = u.startsWith("BTC") ? 68500 : u.startsWith("ETH") ? 2450 : u.startsWith("SOL") ? 145 : u.startsWith("XRP") ? 0.81 : 0.00000388;
+  const candles = [];
+  let price = base;
+  const now = Date.now();
+  for (let i = 299; i >= 0; i--) {
+    const wave = Math.sin(i / 8) * 0.007 + (Math.random() - 0.5) * 0.011;
+    const open = price;
+    const close = open * (1 + wave);
+    const high = Math.max(open, close) * (1 + Math.random() * 0.005);
+    const low = Math.min(open, close) * (1 - Math.random() * 0.005);
+    candles.push({ ts: now - i * 15 * 60 * 1000, open, high, low, close, vol: 1000 + Math.random() * 4000 });
+    price = close;
   }
-  return signals;
+  return candles;
 }
 
-function drawCharts(candles, ema9, ema21, ema200, rsi, signals) {
-  const dpr = window.devicePixelRatio || 1;
-  const pCanvas = $("priceChart");
-  const rCanvas = $("rsiChart");
-
-  const pw = pCanvas.clientWidth;
-  const ph = pCanvas.clientHeight;
-  pCanvas.width = pw * dpr;
-  pCanvas.height = ph * dpr;
-  const ctx = pCanvas.getContext("2d");
-  ctx.scale(dpr, dpr);
-
-  const padL = 10, padR = 76, padT = 18, padB = 18;
-  const plotW = pw - padL - padR;
-  const plotH = ph - padT - padB;
-
-  let minP = Infinity, maxP = -Infinity;
-  candles.forEach(c => { minP = Math.min(minP, c.low); maxP = Math.max(maxP, c.high); });
-  const range = (maxP - minP) || 1;
-  minP -= range * 0.08;
-  maxP += range * 0.08;
-
-  const yOf = (p) => padT + (1 - (p - minP) / (maxP - minP)) * plotH;
-  const stepX = plotW / candles.length;
-  const xOf = (i) => padL + i * stepX + stepX / 2;
-
-  ctx.clearRect(0, 0, pw, ph);
-
-  // grid
-  ctx.strokeStyle = "#1c273b";
-  ctx.lineWidth = 1;
-  ctx.fillStyle = "#6f82a0";
-  ctx.font = "11px sans-serif";
-  for (let g = 0; g <= 4; g++) {
-    const val = minP + (maxP - minP) * (g / 4);
-    const y = yOf(val);
-    ctx.beginPath();
-    ctx.moveTo(padL, y);
-    ctx.lineTo(pw - padR, y);
-    ctx.stroke();
-    ctx.fillText(fmtPrice(val), pw - padR + 6, y + 4);
-  }
-
-  // candles
-  const bodyW = Math.max(2, stepX * 0.58);
-  candles.forEach((c, i) => {
-    const x = xOf(i);
-    const isUp = c.close >= c.open;
-    const color = isUp ? "#16c784" : "#ea3943";
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x, yOf(c.high));
-    ctx.lineTo(x, yOf(c.low));
-    ctx.stroke();
-    const top = yOf(Math.max(c.open, c.close));
-    const bot = yOf(Math.min(c.open, c.close));
-    ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1.5, bot - top));
-  });
-
-  // EMA lines
-  function drawLine(arr, color, width = 1.8) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    let started = false;
-    arr.forEach((v, i) => {
-      if (v == null) return;
-      const x = xOf(i), y = yOf(v);
-      if (!started) { ctx.moveTo(x, y); started = true; }
-      else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-  }
-  drawLine(ema9, "#22d3ee", 1.8);
-  drawLine(ema21, "#f59e0b", 1.8);
-  drawLine(ema200, "#94a3b8", 1.2);
-
-  // Signal markers
-  signals.forEach(s => {
-    const x = xOf(s.idx);
-    const c = candles[s.idx];
-    ctx.font = "bold 10px sans-serif";
-    ctx.textAlign = "center";
-    if (s.type === "LONG") {
-      const y = yOf(c.low) + 13;
-      ctx.fillStyle = "#16c784";
-      ctx.fillText(s.score >= 4 ? "▲ L ★★★" : "▲ L", x, y);
-    } else {
-      const y = yOf(c.high) - 6;
-      ctx.fillStyle = "#ea3943";
-      ctx.fillText(s.score >= 4 ? "▼ S ★★★" : "▼ S", x, y);
-    }
-  });
-  ctx.textAlign = "left";
-
-  // RSI chart
-  const rw = rCanvas.clientWidth;
-  const rh = rCanvas.clientHeight;
-  rCanvas.width = rw * dpr;
-  rCanvas.height = rh * dpr;
-  const rctx = rCanvas.getContext("2d");
-  rctx.scale(dpr, dpr);
-
-  const rTop = 10, rBot = 10, rH = rh - rTop - rBot;
-  const ryOf = (v) => rTop + (1 - v / 100) * rH;
-
-  rctx.setLineDash([4, 4]);
-  [70, 50, 30].forEach(lvl => {
-    const y = ryOf(lvl);
-    rctx.strokeStyle = lvl === 50 ? "#1f2a3e" : "#3a4a66";
-    rctx.beginPath();
-    rctx.moveTo(padL, y);
-    rctx.lineTo(rw - padR, y);
-    rctx.stroke();
-    rctx.fillStyle = "#6f82a0";
-    rctx.font = "10px sans-serif";
-    rctx.fillText(String(lvl), rw - padR + 8, y + 3);
-  });
-  rctx.setLineDash([]);
-
-  rctx.strokeStyle = "#a78bfa";
-  rctx.lineWidth = 1.6;
-  rctx.beginPath();
-  let rStart = false;
-  rsi.forEach((v, i) => {
-    if (v == null) return;
-    const x = xOf(i), y = ryOf(v);
-    if (!rStart) { rctx.moveTo(x, y); rStart = true; }
-    else rctx.lineTo(x, y);
-  });
-  rctx.stroke();
-}
-
-function render(pair, bar, candles, isLive) {
+function analyzeCandles(candles) {
   const closes = candles.map(c => c.close);
+  const vols = candles.map(c => c.vol);
   const ema9 = calcEMA(closes, 9);
   const ema21 = calcEMA(closes, 21);
+  const ema50 = calcEMA(closes, 50);
   const ema200 = calcEMA(closes, 200);
   const rsi = calcRSI(closes, 14);
   const atr = calcATR(candles, 14);
+  const volSma = calcSMA(vols, 20);
+  const { diP, diM, adx } = calcDMI_ADX(candles, 14);
+  const macd = calcMACD(closes);
+  const vwap = calcVWAP(candles, 50);
 
-  const signals = detectSignals(candles, ema9, ema21, ema200, rsi, atr);
+  const i = candles.length - 1;
+  const last = candles[i];
+  const lastE9 = ema9[i] || last.close;
+  const lastE21 = ema21[i] || last.close;
+  const lastE50 = ema50[i] || lastE21;
+  const prevE9 = ema9[i - 1] || last.close;
+  const prevE21 = ema21[i - 1] || last.close;
+  const lastE200 = ema200[i];
+  const lastRSI = rsi[i] || 50;
+  const lastATR = atr[i] || last.close * 0.015;
+  const lastADX = adx[i] || 0;
+  const lastRVOL = (volSma[i] && volSma[i] > 0) ? last.vol / volSma[i] : 1;
 
-  const last = candles[candles.length - 1];
-  const lastE9 = ema9[ema9.length - 1] || last.close;
-  const lastE21 = ema21[ema21.length - 1] || last.close;
-  const prevE9 = ema9[ema9.length - 2] || last.close;
-  const prevE21 = ema21[ema21.length - 2] || last.close;
-  const lastRSI = rsi[rsi.length - 1] || 50;
-  const lastATR = atr[atr.length - 1] || (last.close * 0.015);
+  const trendBull = lastE200 ? last.close > lastE200 : true;
+  const trendBear = lastE200 ? last.close < lastE200 : true;
+  const stackBull = lastE9 > lastE21 && lastE21 > lastE50;
+  const stackBear = lastE9 < lastE21 && lastE21 < lastE50;
+  const adxOk = lastADX >= 18;
+  const diBull = adxOk && diP[i] > diM[i];
+  const diBear = adxOk && diM[i] > diP[i];
+  const vwapBull = last.close > vwap;
+  const vwapBear = last.close < vwap;
+  const macdBull = (macd.line[i] || 0) > (macd.sig[i] || 0) && (macd.hist[i] || 0) >= (macd.hist[i - 1] || 0);
+  const macdBear = (macd.line[i] || 0) < (macd.sig[i] || 0) && (macd.hist[i] || 0) <= (macd.hist[i - 1] || 0);
+  const volStrong = lastRVOL >= 1.15;
 
-  const capUsdt = Math.max(0, Number($("capitalInput").value) || 0);
-  const allocPct = Math.min(100, Math.max(5, Number($("allocInput").value) || 50));
-  const levVal = pair.endsWith("-SWAP") ? Math.max(1, Number($("levInput").value) || 10) : 1;
-  const posUsdt = capUsdt * (allocPct / 100);
-  const splitPos = (posUsdt / 2).toFixed(2);
+  const bullScore = (trendBull ? 1 : 0) + (stackBull ? 1 : 0) + (diBull ? 1 : 0) + (vwapBull ? 1 : 0) + (macdBull ? 1 : 0) + (volStrong ? 1 : 0) + (lastE9 > lastE21 ? 1 : 0);
+  const bearScore = (trendBear ? 1 : 0) + (stackBear ? 1 : 0) + (diBear ? 1 : 0) + (vwapBear ? 1 : 0) + (macdBear ? 1 : 0) + (volStrong ? 1 : 0) + (lastE9 < lastE21 ? 1 : 0);
 
   let status = "WAIT";
-  let badge = "⏳ WAIT / NEUTRAL";
-  let reason = "Belum ada crossover baru — tunggu konfirmasi EMA 9 & EMA 21.";
-
-  if (prevE9 <= prevE21 && lastE9 > lastE21 && lastRSI < 68) {
-    status = "LONG"; badge = "🟢 LONG / BUY";
-    reason = "EMA 9 baru Golden Cross EMA 21 & RSI belum overbought.";
-  } else if (prevE9 >= prevE21 && lastE9 < lastE21 && lastRSI > 32) {
-    status = "SHORT"; badge = "🔴 SHORT / SELL";
-    reason = "EMA 9 baru Death Cross EMA 21 & RSI belum oversold.";
+  let isFreshCross = false;
+  if (prevE9 <= prevE21 && lastE9 > lastE21 && lastRSI < 68 && adxOk) {
+    status = "LONG"; isFreshCross = true;
+  } else if (prevE9 >= prevE21 && lastE9 < lastE21 && lastRSI > 32 && adxOk) {
+    status = "SHORT"; isFreshCross = true;
   } else if (lastE9 > lastE21) {
-    status = "LONG"; badge = "🟢 BIAS BULLISH";
-    reason = "Trend jangka pendek bullish (EMA 9 di atas EMA 21).";
+    status = "LONG";
   } else if (lastE9 < lastE21) {
-    status = "SHORT"; badge = "🔴 BIAS BEARISH";
-    reason = "Trend jangka pendek bearish (EMA 9 di bawah EMA 21).";
+    status = "SHORT";
   }
 
-  // Dynamic ATR levels (sync Pine v3.2 & bot.py: E1=0.25x, E2=1.50x, SL=1.50x)
-  let e1, e2, tp1, tp2, sl;
+  const activeScore = status === "SHORT" ? bearScore : bullScore;
+
+  // Dynamic ATR levels synced with bot.py & Pine v3.3
+  const swingSlice = candles.slice(-8);
+  const swingLow = Math.min(...swingSlice.map(c => c.low));
+  const swingHigh = Math.max(...swingSlice.map(c => c.high));
+
+  let e1, e2, avgE, sl, tp1, tp2, risk;
   if (status === "SHORT") {
     e1 = last.close + lastATR * 0.25;
     e2 = last.close + lastATR * 1.50;
-    const avgE = (e1 + e2) / 2;
-    sl = avgE + lastATR * 1.50;
-    tp1 = avgE - lastATR * 1.50 * 1.20;
-    tp2 = avgE - lastATR * 1.50 * 2.20;
+    avgE = (e1 + e2) / 2;
+    const slRaw = Math.max(swingHigh + lastATR * 0.2, avgE + lastATR * 1.50);
+    risk = Math.max(slRaw - avgE, lastATR * 0.8);
+    sl = avgE + risk;
+    tp1 = avgE - risk * 1.20;
+    tp2 = avgE - risk * 2.20;
   } else {
-    e1 = last.close - lastATR * 0.25;
-    e2 = last.close - lastATR * 1.50;
-    const avgE = (e1 + e2) / 2;
-    sl = avgE - lastATR * 1.50;
-    tp1 = avgE + lastATR * 1.50 * 1.20;
-    tp2 = avgE + lastATR * 1.50 * 2.20;
+    e1 = Math.max(last.close - lastATR * 0.25, 1e-10);
+    e2 = Math.max(last.close - lastATR * 1.50, 1e-10);
+    avgE = (e1 + e2) / 2;
+    const slRaw = Math.max(Math.min(swingLow - lastATR * 0.2, avgE - lastATR * 1.50), 1e-10);
+    risk = Math.max(avgE - slRaw, lastATR * 0.8);
+    sl = Math.max(avgE - risk, 1e-10);
+    tp1 = avgE + risk * 1.20;
+    tp2 = avgE + risk * 2.20;
   }
 
-  $("signalBanner").className = `signal-banner ${status}`;
-  $("signalBadge").textContent = badge;
-  $("signalReason").textContent = reason;
-  $("priceMain").textContent = `${fmtPrice(last.close)}`;
-  $("priceSub").textContent = `${pair.toUpperCase()} · ${bar} · ${isLive ? "Live OKX" : "Mode Demo"}`;
+  const signals = [];
+  for (let idx = 25; idx < candles.length; idx++) {
+    if (!ema9[idx - 1] || !ema21[idx - 1] || !ema9[idx] || !ema21[idx] || !rsi[idx] || !atr[idx]) continue;
+    const up = ema9[idx - 1] <= ema21[idx - 1] && ema9[idx] > ema21[idx] && rsi[idx] < 68 && rsi[idx] > 40 && candles[idx].close > candles[idx].open;
+    const dn = ema9[idx - 1] >= ema21[idx - 1] && ema9[idx] < ema21[idx] && rsi[idx] > 32 && rsi[idx] < 60 && candles[idx].close < candles[idx].open;
+    if (up || dn) {
+      const type = up ? "LONG" : "SHORT";
+      const curAtr = atr[idx], close = candles[idx].close;
+      const ce1 = type === "LONG" ? close - curAtr * 0.25 : close + curAtr * 0.25;
+      const ce2 = type === "LONG" ? close - curAtr * 1.50 : close + curAtr * 1.50;
+      const cAvg = (ce1 + ce2) / 2;
+      const cSl = type === "LONG" ? cAvg - curAtr * 1.50 : cAvg + curAtr * 1.50;
+      const cTp1 = type === "LONG" ? cAvg + curAtr * 1.50 * 1.20 : cAvg - curAtr * 1.50 * 1.20;
+      const cTp2 = type === "LONG" ? cAvg + curAtr * 1.50 * 2.20 : cAvg - curAtr * 1.50 * 2.20;
+      const sc = 3 + (ema200[idx] && ((up && close > ema200[idx]) || (dn && close < ema200[idx])) ? 2 : 0) + (adx[idx] >= 18 ? 2 : 0);
+      signals.push({ idx, type, score: sc, ts: candles[idx].ts, price: close, rsi: rsi[idx], avg: cAvg, tp1: cTp1, tp2: cTp2, sl: cSl });
+    }
+  }
 
-  $("entryVal").textContent = `${fmtPrice(e1)} / ${fmtPrice(e2)}`;
-  $("tpVal").textContent = `${fmtPrice(tp1)} / ${fmtPrice(tp2)}`;
-  $("slVal").textContent = fmtPrice(sl);
-  const avgEntryPx = (e1 + e2) / 2;
-  const tpRoe = avgEntryPx > 0 ? ((Math.abs(tp1 - avgEntryPx) + Math.abs(tp2 - avgEntryPx)) / (2 * avgEntryPx)) * 100 * levVal : 0;
-  $("posVal").textContent = capUsdt > 0
-    ? `2x ~$${splitPos} (${levVal}x)`
-    : `Universal ${levVal}x (ROE +${tpRoe.toFixed(1)}%)`;
-  $("rsiReadout").textContent = `RSI(14): ${lastRSI.toFixed(1)} | ATR(14): ${fmtPrice(lastATR)}`;
+  return {
+    candles, ema9, ema21, ema200, rsi, atr, signals,
+    last, lastRSI, lastATR, lastADX, lastRVOL,
+    status, isFreshCross, activeScore,
+    e1, e2, avgE, sl, tp1, tp2,
+    checks: { trendBull, stackBull, adxOk, diBull, vwapBull, macdBull, volStrong, lastE200 }
+  };
+}
+
+function drawCharts(a) {
+  const { candles, ema9, ema21, ema200, rsi, signals, e1, e2, tp1, tp2, sl } = a;
+  const dpr = window.devicePixelRatio || 1;
+  const pCanvas = $("priceChart"), rCanvas = $("rsiChart");
+  const pw = pCanvas.clientWidth, ph = pCanvas.clientHeight;
+  pCanvas.width = pw * dpr; pCanvas.height = ph * dpr;
+  const ctx = pCanvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  const viewCount = Math.min(candles.length, 130);
+  const startIdx = candles.length - viewCount;
+  const viewCandles = candles.slice(startIdx);
+
+  const padL = 8, padR = 78, padT = 16, padB = 18;
+  const plotW = pw - padL - padR, plotH = ph - padT - padB;
+
+  let minP = Infinity, maxP = -Infinity;
+  viewCandles.forEach(c => { minP = Math.min(minP, c.low); maxP = Math.max(maxP, c.high); });
+  [tp1, tp2, sl, e1, e2].forEach(lvl => {
+    if (Number.isFinite(lvl) && lvl > minP * 0.85 && lvl < maxP * 1.15) {
+      minP = Math.min(minP, lvl);
+      maxP = Math.max(maxP, lvl);
+    }
+  });
+  const range = (maxP - minP) || 1;
+  minP -= range * 0.06; maxP += range * 0.06;
+  const yOf = (p) => padT + (1 - (p - minP) / (maxP - minP)) * plotH;
+
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  ctx.font = "11px -apple-system, sans-serif"; ctx.fillStyle = "#64748b";
+  for (let g = 0; g <= 4; g++) {
+    const y = padT + (plotH * g) / 4;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(pw - padR, y); ctx.stroke();
+    ctx.fillText(fmtPrice(maxP - (maxP - minP) * (g / 4)), pw - padR + 6, y + 4);
+  }
+
+  const stepX = plotW / viewCandles.length;
+  const bodyW = Math.max(2, stepX * 0.58);
+
+  // Level Lines
+  const drawLvl = (val, color, label) => {
+    if (!Number.isFinite(val)) return;
+    const y = yOf(val);
+    if (y < padT || y > ph - padB) return;
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = color; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(pw - padR, y); ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillText(label, padL + 4, y - 3);
+    ctx.restore();
+  };
+  drawLvl(tp2, "#10b981", "TP2");
+  drawLvl(tp1, "rgba(16,185,129,0.7)", "TP1");
+  drawLvl(e1, "#22d3ee", "E1");
+  drawLvl(e2, "#38bdf8", "E2");
+  drawLvl(sl, "#ef4444", "SL");
+
+  viewCandles.forEach((c, idx) => {
+    const x = padL + idx * stepX + stepX / 2;
+    const isUp = c.close >= c.open;
+    ctx.strokeStyle = isUp ? "#10b981" : "#ef4444";
+    ctx.fillStyle = isUp ? "#10b981" : "#ef4444";
+    ctx.beginPath(); ctx.moveTo(x, yOf(c.high)); ctx.lineTo(x, yOf(c.low)); ctx.stroke();
+    const top = yOf(Math.max(c.open, c.close)), bot = yOf(Math.min(c.open, c.close));
+    ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1.5, bot - top));
+  });
+
+  const drawLine = (arr, color, width = 1.6) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    ctx.beginPath(); let started = false;
+    for (let idx = 0; idx < viewCandles.length; idx++) {
+      const v = arr[startIdx + idx];
+      if (v === null) continue;
+      const x = padL + idx * stepX + stepX / 2, y = yOf(v);
+      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  };
+  drawLine(ema200, "rgba(148,163,184,0.65)", 1.6);
+  drawLine(ema21, "#f59e0b", 1.7);
+  drawLine(ema9, "#22d3ee", 1.7);
+
+  signals.filter(s => s.idx >= startIdx).forEach(s => {
+    const idx = s.idx - startIdx;
+    const x = padL + idx * stepX + stepX / 2;
+    const y = s.type === "LONG" ? yOf(candles[s.idx].low) + 12 : yOf(candles[s.idx].high) - 8;
+    ctx.fillStyle = s.type === "LONG" ? "#10b981" : "#ef4444";
+    ctx.font = "bold 11px sans-serif";
+    ctx.fillText(s.type === "LONG" ? "▲" : "▼", x - 4, y);
+  });
+
+  // RSI
+  const rw = rCanvas.clientWidth, rh = rCanvas.clientHeight;
+  rCanvas.width = rw * dpr; rCanvas.height = rh * dpr;
+  const rctx = rCanvas.getContext("2d");
+  rctx.scale(dpr, dpr);
+  const rPadT = 8, rPadB = 8, rPlotH = rh - rPadT - rPadB;
+  const ryOf = (v) => rPadT + (1 - v / 100) * rPlotH;
+
+  rctx.strokeStyle = "rgba(148,163,184,0.2)"; rctx.setLineDash([4, 4]);
+  [70, 50, 30].forEach(lvl => {
+    const y = ryOf(lvl);
+    rctx.beginPath(); rctx.moveTo(padL, y); rctx.lineTo(rw - padR, y); rctx.stroke();
+    rctx.fillStyle = "#64748b"; rctx.font = "10px sans-serif";
+    rctx.fillText(String(lvl), rw - padR + 6, y + 3);
+  });
+  rctx.setLineDash([]);
+  rctx.strokeStyle = "#a78bfa"; rctx.lineWidth = 1.6;
+  rctx.beginPath(); let rStart = false;
+  for (let idx = 0; idx < viewCandles.length; idx++) {
+    const v = rsi[startIdx + idx];
+    if (v === null) continue;
+    const x = padL + idx * stepX + stepX / 2, y = ryOf(v);
+    if (!rStart) { rctx.moveTo(x, y); rStart = true; } else rctx.lineTo(x, y);
+  }
+  rctx.stroke();
+}
+
+function renderWorkspace(pair, bar, candles, isLive) {
+  const a = analyzeCandles(candles);
+  const capUsdt = Math.max(0, Number($("capitalInput").value) || 0);
+  const allocPct = Math.min(100, Math.max(5, Number($("allocInput").value) || 50));
+  const levVal = pair.endsWith("-SWAP") ? Math.max(1, Number($("levInput").value) || 10) : 1;
+
+  const badgeText = a.isFreshCross
+    ? (a.status === "LONG" ? `🟢 ${a.activeScore >= 6 ? "A+ " : ""}LONG` : `🔴 ${a.activeScore >= 6 ? "A+ " : ""}SHORT`)
+    : (a.status === "LONG" ? "🟢 BIAS BULLISH" : a.status === "SHORT" ? "🔴 BIAS BEARISH" : "⏳ WAIT");
+
+  const reason = a.isFreshCross
+    ? `EMA 9 baru memotong EMA 21 searah momentum (ADX ${a.lastADX.toFixed(1)}, Skor ${a.activeScore}/7).`
+    : (a.lastADX < 18
+      ? `Market sideways (ADX ${a.lastADX.toFixed(1)} < 18) — tunggu breakout atau pilih koin lain.`
+      : `Trend ${a.status === "LONG" ? "Bullish" : "Bearish"} berjalan — tunggu crossover baru EMA 9/21.`);
+
+  $("pairTitle").textContent = pair;
+  $("signalBanner").className = `signal-hero ${a.status}`;
+  $("signalBadge").className = `dir-pill ${a.status}`;
+  $("signalBadge").textContent = badgeText;
+  $("signalReason").textContent = reason;
+  $("priceMain").textContent = fmtPrice(a.last.close);
+  $("priceSub").textContent = `${bar} · ${isLive ? "Live OKX" : "Mode Demo"} · ${levVal}x`;
+  $("favBtn").textContent = state.favs.has(pair) ? "★" : "☆";
+
+  // Score Dots
+  $("scoreDots").innerHTML = Array.from({ length: 7 }, (_, idx) =>
+    `<span class="score-dot ${idx < a.activeScore ? "on" : ""}"></span>`
+  ).join("") + `<span style="font-size:11px; color:var(--muted); margin-left:4px;">${a.activeScore}/7</span>`;
+
+  // KPIs
+  $("entryVal").textContent = `${fmtPrice(a.e1)} / ${fmtPrice(a.e2)}`;
+  $("avgEntrySub").textContent = `Avg Entry: ${fmtPrice(a.avgE)}`;
+
+  const tp1Pct = Math.abs(a.tp1 - a.avgE) / a.avgE * 100;
+  const tp2Pct = Math.abs(a.tp2 - a.avgE) / a.avgE * 100;
+  const slPct = Math.abs(a.sl - a.avgE) / a.avgE * 100;
+  $("tpVal").textContent = `${fmtPrice(a.tp1)} / ${fmtPrice(a.tp2)}`;
+  $("tpPctSub").textContent = `+${tp1Pct.toFixed(2)}% / +${tp2Pct.toFixed(2)}%`;
+  $("slVal").textContent = `${fmtPrice(a.sl)} (-${slPct.toFixed(2)}%)`;
+
+  const avgTpPct = (tp1Pct + tp2Pct) / 2;
+  const tpRoe = avgTpPct * levVal;
+  if (capUsdt > 0) {
+    const margin = capUsdt * (allocPct / 100);
+    const notional = margin * levVal;
+    const netUsd = notional * (avgTpPct / 100) - notional * 0.0007;
+    $("posVal").textContent = `Margin $${margin.toFixed(2)} (${levVal}x)`;
+    $("slSub").textContent = `Est. TP Net: +$${netUsd.toFixed(2)} | BEP: ${fmtPrice(a.avgE)}`;
+  } else {
+    $("posVal").textContent = `Universal ${levVal}x (ROE +${tpRoe.toFixed(1)}%)`;
+    $("slSub").textContent = `Auto BEP: ${fmtPrice(a.avgE)}`;
+  }
+
+  const atrPct = (a.lastATR / a.last.close) * 100;
+  $("atrSub").textContent = `ATR: ${atrPct.toFixed(2)}% | ADX: ${a.lastADX.toFixed(1)}`;
+  $("rsiReadout").textContent = `RSI(14): ${a.lastRSI.toFixed(1)} | RVOL: ${a.lastRVOL.toFixed(2)}x`;
+
+  // Confluence Grid
+  const c = a.checks;
+  const chips = [
+    { k: "EMA 200", v: c.lastE200 ? (c.trendBull ? "BULL" : "BEAR") : "<200", cls: c.lastE200 ? (c.trendBull ? "bull" : "bear") : "" },
+    { k: "EMA Stack", v: c.stackBull ? "BULL" : (a.status === "SHORT" ? "BEAR" : "MIX"), cls: c.stackBull ? "bull" : (a.status === "SHORT" ? "bear" : "") },
+    { k: "ADX (14)", v: `${a.lastADX.toFixed(1)} ${c.adxOk ? "OK" : "SW"}`, cls: c.adxOk ? "bull" : "" },
+    { k: "DMI", v: c.diBull ? "+DI" : "-DI", cls: c.diBull ? "bull" : "bear" },
+    { k: "VWAP", v: c.vwapBull ? "ATAS" : "BAWAH", cls: c.vwapBull ? "bull" : "bear" },
+    { k: "MACD", v: c.macdBull ? "BULL" : "BEAR", cls: c.macdBull ? "bull" : "bear" },
+    { k: "RVOL", v: `${a.lastRVOL.toFixed(2)}x`, cls: c.volStrong ? "bull" : "" },
+  ];
+  $("confGrid").innerHTML = chips.map(ch =>
+    `<div class="conf-chip ${ch.cls}"><div class="k">${ch.k}</div><div class="v">${ch.v}</div></div>`
+  ).join("");
 
   $("statusDot").className = isLive ? "dot" : "dot offline";
   $("statusText").textContent = isLive
-    ? `Live dari OKX API · Update ${new Date().toLocaleTimeString("id-ID")}`
-    : `Mode Demo (akses API OKX diblokir browser/CORS) · ${new Date().toLocaleTimeString("id-ID")}`;
+    ? `Live OKX · ${new Date().toLocaleTimeString("id-ID")}`
+    : `Mode Demo (Offline) · ${new Date().toLocaleTimeString("id-ID")}`;
 
-  drawCharts(candles, ema9, ema21, ema200, rsi, signals);
+  drawCharts(a);
 
-  const recent = signals.slice().reverse().slice(0, 8);
-  $("sigCount").textContent = `${signals.length} sinyal`;
+  const recent = a.signals.slice().reverse().slice(0, 8);
+  $("sigCount").textContent = `${a.signals.length} sinyal`;
   $("signalTable").innerHTML = recent.length
     ? recent.map(s => {
         const dt = new Date(s.ts).toLocaleString("id-ID", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
-        const scoreStar = s.score >= 4 ? "★★★ A+" : s.score === 3 ? "★ STRONG" : "NORMAL";
         return `<tr>
           <td>${dt}</td>
-          <td><span class="pill ${s.type}">${s.type === "LONG" ? "▲ LONG" : "▼ SHORT"}</span></td>
-          <td style="font-weight:700; color:${s.score>=4?'var(--long)':s.score===3?'var(--wait)':'var(--muted)'}">${scoreStar}</td>
+          <td><span class="tag ${s.type}">${s.type === "LONG" ? "▲ LONG" : "▼ SHORT"}</span></td>
+          <td>${s.score}/7</td>
           <td>${fmtPrice(s.price)}</td>
           <td>${s.rsi.toFixed(1)}</td>
-          <td>${fmtPrice((s.e1+s.e2)/2)}</td>
-          <td style="color:var(--long)">${fmtPrice(s.tp1)} / ${fmtPrice(s.tp2)}</td>
-          <td style="color:var(--short)">${fmtPrice(s.sl)}</td>
+          <td>${fmtPrice(s.avg)}</td>
+          <td class="c-long">${fmtPrice(s.tp1)} / ${fmtPrice(s.tp2)}</td>
+          <td class="c-short">${fmtPrice(s.sl)}</td>
         </tr>`;
       }).join("")
     : `<tr><td colspan="8" style="color:var(--muted);">Belum ada crossover di 300 candle terakhir.</td></tr>`;
 }
 
-async function update() {
-  const pair = normalizePair($("pairInput").value);
-  $("pairInput").value = pair;
-  const bar = $("tfSelect").value;
+function renderCoinList() {
+  const q = $("coinSearch").value.trim().toUpperCase();
+  const mkt = state.market;
+  let list = state.tickers.filter(t => {
+    if (mkt !== "ALL" && t.instType !== mkt) return false;
+    if (q && !t.instId.includes(q)) return false;
+    if (state.tab === "fav" && !state.favs.has(t.instId)) return false;
+    if (state.tab === "signals") {
+      const sc = state.scanResults.get(t.instId);
+      return sc && sc.adx >= 18;
+    }
+    return true;
+  });
+
+  if (state.tab === "gainers") {
+    list = list.slice().sort((a, b) => Math.abs(b.chgPct) - Math.abs(a.chgPct));
+  }
+
+  $("pairCountInfo").textContent = `${list.length} koin aktif`;
+  const maxShow = q ? 120 : 100;
+  const sliced = list.slice(0, maxShow);
+
+  $("coinList").innerHTML = sliced.map(t => {
+    const sc = state.scanResults.get(t.instId);
+    const badge = sc
+      ? `<span class="tag ${sc.adx < 18 ? "SW" : sc.dir}">${sc.adx < 18 ? "SW" : sc.dir} ${sc.score}/7</span>`
+      : `<span class="tag">${t.instType}</span>`;
+    return `<div class="coin-item ${t.instId === state.pair ? "active" : ""}" data-pair="${t.instId}">
+      <div>
+        <div class="coin-name">${t.instId.replace("-USDT-SWAP", "").replace("-USDT", "")} ${badge}</div>
+        <div class="coin-meta"><span>${t.instId}</span></div>
+      </div>
+      <div class="coin-right">
+        <div class="coin-px">${fmtPrice(t.last)}</div>
+        <div class="coin-chg ${t.chgPct >= 0 ? "pos" : "neg"}">${t.chgPct >= 0 ? "+" : ""}${t.chgPct.toFixed(2)}%</div>
+      </div>
+    </div>`;
+  }).join("") || `<div style="padding:16px; font-size:12px; color:var(--muted); text-align:center;">Tidak ada koin cocok. Ketik pair di kolom Pair Custom.</div>`;
+}
+
+async function loadAllTickers() {
   try {
-    const candles = await fetchOKX(pair, bar);
-    render(pair, bar, candles, true);
-  } catch (e) {
-    render(pair, bar, generateDemoCandles(pair), false);
+    const [swapRes, spotRes] = await Promise.all([
+      fetch("https://www.okx.com/api/v5/market/tickers?instType=SWAP").then(r => r.json()),
+      fetch("https://www.okx.com/api/v5/market/tickers?instType=SPOT").then(r => r.json()),
+    ]);
+    const parse = (arr, instType) => (arr || [])
+      .filter(t => Number(t.volCcy24h || 0) > 0 && t.instId.includes("-USDT"))
+      .map(t => {
+        const last = Number(t.last || 0);
+        const open24 = Number(t.open24h || last);
+        const chgPct = open24 > 0 ? ((last - open24) / open24) * 100 : 0;
+        return { instId: t.instId, instType, last, chgPct, vol: Number(t.volCcy24h || 0) };
+      });
+    state.tickers = [...parse(swapRes.data, "SWAP"), ...parse(spotRes.data, "SPOT")]
+      .sort((a, b) => b.vol - a.vol);
+    renderCoinList();
+  } catch (_) {
+    state.tickers = ["BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "XRP-USDT-SWAP", "PEPE-USDT-SWAP"]
+      .map(id => ({ instId: id, instType: "SWAP", last: 0, chgPct: 0, vol: 1 }));
+    renderCoinList();
   }
 }
 
-$("pairInput").addEventListener("change", update);
-$("tfSelect").addEventListener("change", update);
-$("capitalInput").addEventListener("change", update);
-$("allocInput").addEventListener("change", update);
-$("levInput").addEventListener("change", update);
-$("refreshBtn").addEventListener("click", update);
-loadAllOKXPairs();
-$("autoBtn").addEventListener("click", () => {
-  autoRefresh = !autoRefresh;
-  $("autoBtn").textContent = `Auto: ${autoRefresh ? "ON" : "OFF"}`;
-});
-window.addEventListener("resize", () => update());
+async function runQuickScan() {
+  const btn = $("scanTopBtn");
+  btn.textContent = "⏳ Scanning...";
+  btn.disabled = true;
+  const targets = state.tickers
+    .filter(t => state.market === "ALL" || t.instType === state.market)
+    .slice(0, 20);
+  for (const t of targets) {
+    try {
+      const candles = await fetchOKXCandles(t.instId, state.tf);
+      const a = analyzeCandles(candles);
+      state.scanResults.set(t.instId, { dir: a.status, score: a.activeScore, adx: a.lastADX });
+    } catch (_) {}
+  }
+  btn.textContent = "⚡ Scan Top 20";
+  btn.disabled = false;
+  state.tab = "signals";
+  document.querySelectorAll("#listTabs .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "signals"));
+  renderCoinList();
+}
 
-update();
-timerId = setInterval(() => { if (autoRefresh) update(); }, 30000);
+async function updateChart() {
+  state.pair = normalizePair($("pairInput").value);
+  $("pairInput").value = state.pair;
+  localStorage.setItem("okx_pair", state.pair);
+  localStorage.setItem("okx_tf", state.tf);
+  renderCoinList();
+  try {
+    const candles = await fetchOKXCandles(state.pair, state.tf);
+    renderWorkspace(state.pair, state.tf, candles, true);
+  } catch (_) {
+    renderWorkspace(state.pair, state.tf, generateDemoCandles(state.pair), false);
+  }
+}
+
+// Event Listeners
+$("coinList").addEventListener("click", (e) => {
+  const item = e.target.closest(".coin-item");
+  if (!item) return;
+  $("pairInput").value = item.dataset.pair;
+  if (window.innerWidth <= 780) switchMobileView("chart");
+  updateChart();
+});
+$("coinSearch").addEventListener("input", renderCoinList);
+$("marketFilter").addEventListener("change", (e) => {
+  state.market = e.target.value;
+  localStorage.setItem("okx_market", state.market);
+  renderCoinList();
+});
+$("listTabs").addEventListener("click", (e) => {
+  const btn = e.target.closest(".seg-btn");
+  if (!btn) return;
+  state.tab = btn.dataset.tab;
+  document.querySelectorAll("#listTabs .seg-btn").forEach(b => b.classList.toggle("active", b === btn));
+  renderCoinList();
+});
+$("tfPills").addEventListener("click", (e) => {
+  const btn = e.target.closest(".tf-btn");
+  if (!btn) return;
+  state.tf = btn.dataset.tf;
+  document.querySelectorAll("#tfPills .tf-btn").forEach(b => b.classList.toggle("active", b === btn));
+  updateChart();
+});
+$("favBtn").addEventListener("click", () => {
+  if (state.favs.has(state.pair)) state.favs.delete(state.pair); else state.favs.add(state.pair);
+  localStorage.setItem("okx_favs", JSON.stringify([...state.favs]));
+  $("favBtn").textContent = state.favs.has(state.pair) ? "★" : "☆";
+  renderCoinList();
+});
+$("scanTopBtn").addEventListener("click", runQuickScan);
+$("refreshBtn").addEventListener("click", () => { loadAllTickers(); updateChart(); });
+$("pairInput").addEventListener("change", updateChart);
+["capitalInput", "allocInput", "levInput"].forEach(id => $(id).addEventListener("change", updateChart));
+$("autoBtn").addEventListener("click", () => {
+  state.auto = !state.auto;
+  $("autoBtn").textContent = `Auto: ${state.auto ? "ON" : "OFF"}`;
+});
+
+function switchMobileView(view) {
+  const sb = $("sidebarPane"), ws = $("workspacePane");
+  if (view === "scanner") {
+    sb.classList.remove("mob-hidden"); ws.classList.add("mob-hidden");
+  } else {
+    sb.classList.add("mob-hidden"); ws.classList.remove("mob-hidden");
+  }
+  document.querySelectorAll("#mobileNav .m-nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+}
+$("mobileNav").addEventListener("click", (e) => {
+  const btn = e.target.closest(".m-nav-btn");
+  if (!btn) return;
+  if (btn.dataset.view === "scan20") {
+    switchMobileView("scanner");
+    runQuickScan();
+  } else {
+    switchMobileView(btn.dataset.view);
+  }
+});
+if (window.innerWidth <= 780) switchMobileView("chart");
+
+window.addEventListener("resize", () => {
+  if (window.innerWidth > 780) {
+    $("sidebarPane").classList.remove("mob-hidden");
+    $("workspacePane").classList.remove("mob-hidden");
+  }
+  updateChart();
+});
+
+document.querySelectorAll("#tfPills .tf-btn").forEach(b => b.classList.toggle("active", b.dataset.tf === state.tf));
+loadAllTickers();
+updateChart();
+setInterval(() => { if (state.auto) updateChart(); }, 20000);
 </script>
 </body>
 </html>
