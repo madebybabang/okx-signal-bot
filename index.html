@@ -1071,9 +1071,11 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
 
   let status = "WAIT";
   let isFreshCross = false;
-  if (prevE9 <= prevE21 && lastE9 > lastE21 && lastRSI < 68 && lastRSI > 40 && last.close > last.open && adxOk) {
+  const longCondOk = adxOk && bullScore >= 4 && (!lastE200 || trendBull) && (!hasMtf || mtfBull);
+  const shortCondOk = adxOk && bearScore >= 4 && (!lastE200 || trendBear) && (!hasMtf || mtfBear);
+  if (prevE9 <= prevE21 && lastE9 > lastE21 && lastRSI < 68 && lastRSI > 40 && last.close > last.open && longCondOk) {
     status = "LONG"; isFreshCross = true;
-  } else if (prevE9 >= prevE21 && lastE9 < lastE21 && lastRSI > 32 && lastRSI < 60 && last.close < last.open && adxOk) {
+  } else if (prevE9 >= prevE21 && lastE9 < lastE21 && lastRSI > 32 && lastRSI < 60 && last.close < last.open && shortCondOk) {
     status = "SHORT"; isFreshCross = true;
   } else if (lastE9 > lastE21) {
     status = "LONG";
@@ -1109,7 +1111,7 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
     tp2 = avgE + risk * 2.20;
   }
 
-  // Historical signals with Pine v3.3 5-bar cooldown & full 0-7 score
+  // Historical signals with Pine v3.3 filters (score >= 4, ADX >= 18, EMA200, MTF, 5-bar cooldown)
   const signals = [];
   let lastSigIdx = -999;
   for (let idx = 25; idx < candles.length; idx++) {
@@ -1118,24 +1120,29 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
     const up = ema9[idx - 1] <= ema21[idx - 1] && ema9[idx] > ema21[idx] && rsi[idx] < 68 && rsi[idx] > 40 && candles[idx].close > candles[idx].open;
     const dn = ema9[idx - 1] >= ema21[idx - 1] && ema9[idx] < ema21[idx] && rsi[idx] > 32 && rsi[idx] < 60 && candles[idx].close < candles[idx].open;
     if (up || dn) {
-      lastSigIdx = idx;
       const type = up ? "LONG" : "SHORT";
       const curAtr = atr[idx], close = candles[idx].close;
+      const cTrendOk = !ema200[idx] || (up ? close > ema200[idx] : close < ema200[idx]);
+      const cAdxOk = adx[idx] >= 18;
+      const cMtfOk = !hasMtf || (up ? htfBull : htfBear);
+      const cTrend = ema200[idx] ? (up ? close > ema200[idx] : close < ema200[idx]) : false;
+      const cStack = ema50[idx] ? (up ? (ema9[idx] > ema21[idx] && ema21[idx] > ema50[idx]) : (ema9[idx] < ema21[idx] && ema21[idx] < ema50[idx])) : false;
+      const cDmi = cAdxOk && (up ? diP[idx] > diM[idx] : diM[idx] > diP[idx]);
+      const cVwap = vwapSeries[idx] ? (up ? close > vwapSeries[idx] : close < vwapSeries[idx]) : false;
+      const cMacd = (macd.line[idx] !== null && macd.sig[idx] !== null) && (up ? macd.line[idx] > macd.sig[idx] : macd.line[idx] < macd.sig[idx]);
+      const cRvol = (volSma[idx] && volSma[idx] > 0) ? (candles[idx].vol / volSma[idx]) >= 1.15 : false;
+      const cMtf = hasMtf ? (up ? htfBull : htfBear) : false;
+      const sc = (cTrend ? 1 : 0) + (cMtf ? 1 : 0) + (cStack ? 1 : 0) + (cDmi ? 1 : 0) + (cVwap ? 1 : 0) + (cMacd ? 1 : 0) + (cRvol ? 1 : 0);
+
+      if (!cAdxOk || !cTrendOk || !cMtfOk || sc < 4) continue;
+      lastSigIdx = idx;
+
       const ce1 = type === "LONG" ? close - curAtr * 0.25 : close + curAtr * 0.25;
       const ce2 = type === "LONG" ? close - curAtr * 1.50 : close + curAtr * 1.50;
       const cAvg = (ce1 + ce2) / 2;
       const cSl = type === "LONG" ? cAvg - curAtr * 1.50 : cAvg + curAtr * 1.50;
       const cTp1 = type === "LONG" ? cAvg + curAtr * 1.50 * 1.20 : cAvg - curAtr * 1.50 * 1.20;
       const cTp2 = type === "LONG" ? cAvg + curAtr * 1.50 * 2.20 : cAvg - curAtr * 1.50 * 2.20;
-
-      const cTrend = ema200[idx] ? (up ? close > ema200[idx] : close < ema200[idx]) : false;
-      const cStack = ema50[idx] ? (up ? (ema9[idx] > ema21[idx] && ema21[idx] > ema50[idx]) : (ema9[idx] < ema21[idx] && ema21[idx] < ema50[idx])) : false;
-      const cDmi = (adx[idx] >= 18) && (up ? diP[idx] > diM[idx] : diM[idx] > diP[idx]);
-      const cVwap = vwapSeries[idx] ? (up ? close > vwapSeries[idx] : close < vwapSeries[idx]) : false;
-      const cMacd = (macd.line[idx] !== null && macd.sig[idx] !== null) && (up ? macd.line[idx] > macd.sig[idx] : macd.line[idx] < macd.sig[idx]);
-      const cRvol = (volSma[idx] && volSma[idx] > 0) ? (candles[idx].vol / volSma[idx]) >= 1.15 : false;
-      const cMtf = hasMtf ? (up ? htfBull : htfBear) : false;
-      const sc = (cTrend ? 1 : 0) + (cMtf ? 1 : 0) + (cStack ? 1 : 0) + (cDmi ? 1 : 0) + (cVwap ? 1 : 0) + (cMacd ? 1 : 0) + (cRvol ? 1 : 0);
 
       signals.push({ idx, type, score: sc, ts: candles[idx].ts, price: close, rsi: rsi[idx], avg: cAvg, tp1: cTp1, tp2: cTp2, sl: cSl });
     }
