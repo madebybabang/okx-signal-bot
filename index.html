@@ -199,16 +199,12 @@
 </header>
 
 <div class="controls">
-  <input id="pairInput" list="pairPresets" value="BTC-USDT" placeholder="Ketik Pair (misal: SOL-USDT)" style="width:170px;" />
+  <input id="pairInput" list="pairPresets" value="BTC-USDT-SWAP" placeholder="Ketik koin apa saja (misal: SOL, PEPE-USDT-SWAP)" style="width:210px;" />
   <datalist id="pairPresets">
-    <option value="BTC-USDT"></option>
-    <option value="ETH-USDT"></option>
-    <option value="SOL-USDT"></option>
-    <option value="DOGE-USDT"></option>
-    <option value="PEPE-USDT"></option>
-    <option value="XRP-USDT"></option>
     <option value="BTC-USDT-SWAP"></option>
+    <option value="ETH-USDT-SWAP"></option>
     <option value="SOL-USDT-SWAP"></option>
+    <option value="BTC-USDT"></option>
   </datalist>
 
   <select id="tfSelect">
@@ -218,11 +214,14 @@
     <option value="4H">4H</option>
   </select>
 
-  <input id="capitalInput" type="number" value="15.06" min="1" step="5" title="Modal dalam USDT" style="width:100px;" />
-  <span style="font-size:12px; color:var(--muted); align-self:center;">Modal USDT</span>
+  <input id="capitalInput" type="number" value="0" min="0" step="5" title="Modal dalam USDT (0 = mode universal % / ROE)" style="width:90px;" />
+  <span style="font-size:12px; color:var(--muted); align-self:center;">Modal (0=Univ)</span>
 
-  <input id="allocInput" type="number" value="35" min="5" max="100" step="5" title="Alokasi % per posisi" style="width:75px;" />
-  <span style="font-size:12px; color:var(--muted); align-self:center;">% Per Trade</span>
+  <input id="allocInput" type="number" value="50" min="5" max="100" step="5" title="Alokasi % per posisi" style="width:65px;" />
+  <span style="font-size:12px; color:var(--muted); align-self:center;">% Alloc</span>
+
+  <input id="levInput" type="number" value="10" min="1" max="125" step="1" title="Leverage Futures (1 = Spot)" style="width:60px;" />
+  <span style="font-size:12px; color:var(--muted); align-self:center;">Lev x</span>
 </div>
 
 <div id="signalBanner" class="signal-banner WAIT">
@@ -387,8 +386,45 @@ function generateDemoCandles(pair) {
   return candles;
 }
 
+function normalizePair(raw) {
+  const s = (raw || "").trim().toUpperCase();
+  if (!s) return "BTC-USDT-SWAP";
+  if (s.includes("-")) return s;
+  if (s.endsWith("USDT") && s.length > 4) return `${s.slice(0, -4)}-USDT-SWAP`;
+  return `${s}-USDT-SWAP`;
+}
+
+async function loadAllOKXPairs() {
+  try {
+    const [swapRes, spotRes] = await Promise.all([
+      fetch("https://www.okx.com/api/v5/market/tickers?instType=SWAP").then(r => r.json()),
+      fetch("https://www.okx.com/api/v5/market/tickers?instType=SPOT").then(r => r.json()),
+    ]);
+    const all = [...(swapRes.data || []), ...(spotRes.data || [])]
+      .filter(t => Number(t.volCcy24h || 0) > 0)
+      .sort((a, b) => Number(b.volCcy24h || 0) - Number(a.volCcy24h || 0));
+    const seen = new Set();
+    const dl = $("pairPresets");
+    const frag = document.createDocumentFragment();
+    all.forEach(t => {
+      if (!seen.has(t.instId)) {
+        seen.add(t.instId);
+        const opt = document.createElement("option");
+        opt.value = t.instId;
+        frag.appendChild(opt);
+      }
+    });
+    if (seen.size > 0) {
+      dl.innerHTML = "";
+      dl.appendChild(frag);
+    }
+  } catch (_) {
+    // Tetap gunakan fallback datalist jika offline / CORS
+  }
+}
+
 async function fetchOKX(pair, bar) {
-  const url = `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(pair)}&bar=${encodeURIComponent(bar)}&limit=120`;
+  const url = `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(pair)}&bar=${encodeURIComponent(bar)}&limit=300`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();
@@ -419,18 +455,18 @@ function detectSignals(candles, ema9, ema21, ema200, rsi, atr) {
       let e1, e2, tp1, tp2, sl;
       if (type === "LONG") {
         e1 = close - curAtr * 0.25;
-        e2 = close - curAtr * 0.75;
+        e2 = close - curAtr * 1.50;
         const avgE = (e1 + e2) / 2;
-        sl = avgE - curAtr * 1.5;
-        tp1 = avgE + curAtr * 1.5 * 1.2;
-        tp2 = avgE + curAtr * 1.5 * 2.2;
+        sl = avgE - curAtr * 1.50;
+        tp1 = avgE + curAtr * 1.50 * 1.20;
+        tp2 = avgE + curAtr * 1.50 * 2.20;
       } else {
         e1 = close + curAtr * 0.25;
-        e2 = close + curAtr * 0.75;
+        e2 = close + curAtr * 1.50;
         const avgE = (e1 + e2) / 2;
-        sl = avgE + curAtr * 1.5;
-        tp1 = avgE - curAtr * 1.5 * 1.2;
-        tp2 = avgE - curAtr * 1.5 * 2.2;
+        sl = avgE + curAtr * 1.50;
+        tp1 = avgE - curAtr * 1.50 * 1.20;
+        tp2 = avgE - curAtr * 1.50 * 2.20;
       }
       
       signals.push({ idx: i, type, score, ts: candles[i].ts, price: close, rsi: rsi[i], e1, e2, tp1, tp2, sl });
@@ -591,8 +627,9 @@ function render(pair, bar, candles, isLive) {
   const lastRSI = rsi[rsi.length - 1] || 50;
   const lastATR = atr[atr.length - 1] || (last.close * 0.015);
 
-  const capUsdt = Math.max(1, Number($("capitalInput").value) || 15.06);
-  const allocPct = Math.min(100, Math.max(5, Number($("allocInput").value) || 35));
+  const capUsdt = Math.max(0, Number($("capitalInput").value) || 0);
+  const allocPct = Math.min(100, Math.max(5, Number($("allocInput").value) || 50));
+  const levVal = pair.endsWith("-SWAP") ? Math.max(1, Number($("levInput").value) || 10) : 1;
   const posUsdt = capUsdt * (allocPct / 100);
   const splitPos = (posUsdt / 2).toFixed(2);
 
@@ -614,34 +651,38 @@ function render(pair, bar, candles, isLive) {
     reason = "Trend jangka pendek bearish (EMA 9 di bawah EMA 21).";
   }
 
-  // Dynamic ATR levels
+  // Dynamic ATR levels (sync Pine v3.2 & bot.py: E1=0.25x, E2=1.50x, SL=1.50x)
   let e1, e2, tp1, tp2, sl;
   if (status === "SHORT") {
     e1 = last.close + lastATR * 0.25;
-    e2 = last.close + lastATR * 0.75;
+    e2 = last.close + lastATR * 1.50;
     const avgE = (e1 + e2) / 2;
-    sl = avgE + lastATR * 1.5;
-    tp1 = avgE - lastATR * 1.5 * 1.2;
-    tp2 = avgE - lastATR * 1.5 * 2.2;
+    sl = avgE + lastATR * 1.50;
+    tp1 = avgE - lastATR * 1.50 * 1.20;
+    tp2 = avgE - lastATR * 1.50 * 2.20;
   } else {
     e1 = last.close - lastATR * 0.25;
-    e2 = last.close - lastATR * 0.75;
+    e2 = last.close - lastATR * 1.50;
     const avgE = (e1 + e2) / 2;
-    sl = avgE - lastATR * 1.5;
-    tp1 = avgE + lastATR * 1.5 * 1.2;
-    tp2 = avgE + lastATR * 1.5 * 2.2;
+    sl = avgE - lastATR * 1.50;
+    tp1 = avgE + lastATR * 1.50 * 1.20;
+    tp2 = avgE + lastATR * 1.50 * 2.20;
   }
 
   $("signalBanner").className = `signal-banner ${status}`;
   $("signalBadge").textContent = badge;
   $("signalReason").textContent = reason;
-  $("priceMain").textContent = `${fmtPrice(last.close)} USDT`;
+  $("priceMain").textContent = `${fmtPrice(last.close)}`;
   $("priceSub").textContent = `${pair.toUpperCase()} · ${bar} · ${isLive ? "Live OKX" : "Mode Demo"}`;
 
   $("entryVal").textContent = `${fmtPrice(e1)} / ${fmtPrice(e2)}`;
   $("tpVal").textContent = `${fmtPrice(tp1)} / ${fmtPrice(tp2)}`;
   $("slVal").textContent = fmtPrice(sl);
-  $("posVal").textContent = `2x ~$${splitPos} USDT`;
+  const avgEntryPx = (e1 + e2) / 2;
+  const tpRoe = avgEntryPx > 0 ? ((Math.abs(tp1 - avgEntryPx) + Math.abs(tp2 - avgEntryPx)) / (2 * avgEntryPx)) * 100 * levVal : 0;
+  $("posVal").textContent = capUsdt > 0
+    ? `2x ~$${splitPos} (${levVal}x)`
+    : `Universal ${levVal}x (ROE +${tpRoe.toFixed(1)}%)`;
   $("rsiReadout").textContent = `RSI(14): ${lastRSI.toFixed(1)} | ATR(14): ${fmtPrice(lastATR)}`;
 
   $("statusDot").className = isLive ? "dot" : "dot offline";
@@ -668,12 +709,12 @@ function render(pair, bar, candles, isLive) {
           <td style="color:var(--short)">${fmtPrice(s.sl)}</td>
         </tr>`;
       }).join("")
-    : `<tr><td colspan="8" style="color:var(--muted);">Belum ada crossover di 120 candle terakhir.</td></tr>`;
+    : `<tr><td colspan="8" style="color:var(--muted);">Belum ada crossover di 300 candle terakhir.</td></tr>`;
 }
 
 async function update() {
-  const rawPair = $("pairInput").value.trim() || "BTC-USDT";
-  const pair = rawPair.toUpperCase();
+  const pair = normalizePair($("pairInput").value);
+  $("pairInput").value = pair;
   const bar = $("tfSelect").value;
   try {
     const candles = await fetchOKX(pair, bar);
@@ -687,7 +728,9 @@ $("pairInput").addEventListener("change", update);
 $("tfSelect").addEventListener("change", update);
 $("capitalInput").addEventListener("change", update);
 $("allocInput").addEventListener("change", update);
+$("levInput").addEventListener("change", update);
 $("refreshBtn").addEventListener("click", update);
+loadAllOKXPairs();
 $("autoBtn").addEventListener("click", () => {
   autoRefresh = !autoRefresh;
   $("autoBtn").textContent = `Auto: ${autoRefresh ? "ON" : "OFF"}`;

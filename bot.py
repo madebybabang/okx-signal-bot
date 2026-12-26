@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from __future__ import annotations
 """
 OKX Universal Futures/Spot Signal Bot (v3.1 ULTRA — 2-Way LONG / SHORT)
 Synced with okx_ema_rsi_signal.pine (v3.1 ULTRA):
@@ -24,9 +25,11 @@ Synced with okx_ema_rsi_signal.pine (v3.1 ULTRA):
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -79,13 +82,34 @@ def normalize_bar(bar: str) -> str:
     return TF_ALIASES.get(b, TF_ALIASES.get(b.lower(), b))
 
 
-def fetch_json(url: str, timeout: int = 12) -> dict:
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Mozilla/5.0 (compatible; okx-signal-bot/3.1)"},
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+_API_RATE_LOCK = threading.Lock()
+_LAST_API_CALL = 0.0
+_MIN_API_INTERVAL = 0.11  # ~9 req/sec, aman di bawah limit publik OKX (20 req/2s)
+
+
+def fetch_json(url: str, timeout: int = 12, retries: int = 2) -> dict:
+    global _LAST_API_CALL
+    for attempt in range(retries + 1):
+        with _API_RATE_LOCK:
+            now = time.monotonic()
+            wait = _MIN_API_INTERVAL - (now - _LAST_API_CALL)
+            if wait > 0:
+                time.sleep(wait)
+            _LAST_API_CALL = time.monotonic()
+
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; okx-signal-bot/3.2)"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+    return {}
 
 
 def normalize_inst_id(symbol: str, default_type: str = "SWAP") -> str:
@@ -107,22 +131,45 @@ def normalize_inst_id(symbol: str, default_type: str = "SWAP") -> str:
     return f"{s}-USDT-SWAP" if default_type == "SWAP" else f"{s}-USDT"
 
 
-def fetch_top_volume_pairs(limit: int = 10, inst_type: str = "SWAP") -> list[str]:
-    """Fetch top volume USDT pairs from OKX."""
+def fetch_top_volume_pairs(limit: int = 0, inst_type: str = "SWAP", quote: str = "USDT") -> list[str]:
+    """
+    Fetch active pairs from OKX sorted by 24h volume.
+    limit <= 0 returns ALL matching pairs without coin limit.
+    inst_type='ALL' scans both SWAP and SPOT.
+    quote='ALL' includes all quote currencies (USDT, USDC, BTC, etc.).
+    """
+    types_to_fetch = ["SWAP", "SPOT"] if inst_type.upper() == "ALL" else [inst_type.upper()]
+    quote_upper = quote.strip().upper()
+    all_tickers: list[dict] = []
+
     try:
-        url = f"{OKX_BASE_URL}/api/v5/market/tickers?instType={inst_type}"
-        data = fetch_json(url).get("data", [])
-        filtered = [
-            t for t in data
-            if ("-USDT" in t["instId"]) and float(t.get("volCcy24h", 0) or 0) > 0
-        ]
-        filtered.sort(key=lambda t: float(t.get("volCcy24h", 0)), reverse=True)
-        return [t["instId"] for t in filtered[:limit]]
+        for itype in types_to_fetch:
+            url = f"{OKX_BASE_URL}/api/v5/market/tickers?instType={itype}"
+            data = fetch_json(url).get("data", [])
+            for t in data:
+                inst_id = t.get("instId", "")
+                vol24h = float(t.get("volCcy24h", 0) or 0)
+                if vol24h <= 0:
+                    continue
+                if quote_upper != "ALL":
+                    if f"-{quote_upper}" not in inst_id:
+                        continue
+                all_tickers.append(t)
+
+        all_tickers.sort(key=lambda t: float(t.get("volCcy24h", 0) or 0), reverse=True)
+        seen: set[str] = set()
+        result: list[str] = []
+        for t in all_tickers:
+            iid = t["instId"]
+            if iid not in seen:
+                seen.add(iid)
+                result.append(iid)
+        return result[:limit] if limit > 0 else result
     except Exception as e:
-        print(f"[WARN] Gagal mengambil top volume pairs: {e}")
-        if inst_type == "SWAP":
-            return ["BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "DOGE-USDT-SWAP", "PEPE-USDT-SWAP"]
-        return ["BTC-USDT", "ETH-USDT", "SOL-USDT", "DOGE-USDT", "PEPE-USDT"]
+        print(f"[WARN] Gagal mengambil daftar pair OKX: {e}")
+        if inst_type.upper() == "SPOT":
+            return ["BTC-USDT", "ETH-USDT", "SOL-USDT", "DOGE-USDT", "PEPE-USDT"]
+        return ["BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "DOGE-USDT-SWAP", "PEPE-USDT-SWAP"]
 
 
 def fetch_candles(inst_id: str, bar: str = "15m", limit: int = 300) -> list[dict]:
@@ -727,21 +774,44 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--pairs",
         type=str,
-        default=os.getenv("PAIRS", "top"),
-        help="Daftar pair pisahkan koma (misal: BTC-USDT-SWAP,SOL-USDT-SWAP) atau 'top' untuk scan universal volume tertinggi",
+        default=os.getenv("PAIRS", "all"),
+        help="Daftar pair pisahkan koma, 'all' (semua koin aktif OKX), atau 'top' (top N volume)",
     )
     parser.add_argument(
         "--top",
         type=int,
-        default=int(os.getenv("TOP_N", "15")),
-        help="Otomatis scan N koin volume tertinggi di OKX saat --pairs top (default: 15)",
+        default=int(os.getenv("TOP_N", "0")),
+        help="Batas N koin saat --pairs top (0 = semua koin aktif tanpa batas)",
     )
     parser.add_argument(
         "--inst-type",
         type=str,
         default=os.getenv("INST_TYPE", "SWAP"),
-        choices=["SPOT", "SWAP"],
-        help="Tipe market default di OKX (SWAP/Futures atau SPOT)",
+        choices=["SPOT", "SWAP", "ALL"],
+        help="Tipe market di OKX: SWAP (Futures), SPOT, atau ALL (keduanya)",
+    )
+    parser.add_argument(
+        "--quote",
+        type=str,
+        default=os.getenv("QUOTE_CCY", "USDT"),
+        help="Filter quote currency (USDT, USDC, atau ALL untuk semua quote)",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=int(os.getenv("WORKERS", "6")),
+        help="Jumlah thread paralel untuk scan banyak koin sekaligus",
+    )
+    parser.add_argument(
+        "--refresh-mins",
+        type=int,
+        default=int(os.getenv("REFRESH_MINS", "15")),
+        help="Refresh daftar semua koin aktif OKX setiap N menit (mode all/top)",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Tampilkan status WAIT untuk setiap koin (default ringkas jika > 25 koin)",
     )
     parser.add_argument(
         "--timeframe", "--tf",
@@ -759,7 +829,7 @@ def parse_args() -> argparse.Namespace:
         "--balance",
         type=float,
         default=float(os.getenv("BALANCE_USDT", "0.0")),
-        help="Saldo modal opsional dalam USDT (0 = mode universal berbasis % dan ROE)",
+        help="Saldo modal opsional dalam USDT (0 = mode universal berbasis %% dan ROE)",
     )
     parser.add_argument(
         "--alloc-pct",
@@ -866,23 +936,33 @@ def main() -> None:
     tg_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     tg_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-    if args.pairs.lower().strip() in ("top", "auto"):
-        top_n = args.top if args.top > 0 else 15
-        print(f"[*] Mengambil Top {top_n} pair volume tertinggi dari OKX ({args.inst_type})...")
-        pairs = fetch_top_volume_pairs(limit=top_n, inst_type=args.inst_type)
-    else:
+    pair_mode = args.pairs.lower().strip()
+    is_dynamic_pairs = pair_mode in ("all", "top", "auto")
+    top_limit = 0 if pair_mode == "all" else args.top
+
+    def load_pairs() -> list[str]:
+        if is_dynamic_pairs:
+            label = "SEMUA koin aktif" if top_limit <= 0 else f"Top {top_limit} koin"
+            print(f"[*] Mengambil {label} dari OKX ({args.inst_type}, quote={args.quote.upper()})...")
+            return fetch_top_volume_pairs(limit=top_limit, inst_type=args.inst_type, quote=args.quote)
         raw_pairs = [p.strip() for p in args.pairs.split(",") if p.strip()]
-        pairs = [normalize_inst_id(p, default_type=args.inst_type) for p in raw_pairs]
+        default_t = "SWAP" if args.inst_type == "ALL" else args.inst_type
+        return [normalize_inst_id(p, default_type=default_t) for p in raw_pairs]
+
+    pairs = load_pairs()
+    last_pairs_refresh = time.monotonic()
 
     margin_usd = args.balance * (args.alloc_pct / 100.0)
-    pos_usd = margin_usd * (args.leverage if args.inst_type == "SWAP" else 1.0)
-    lev_eff = args.leverage if args.inst_type == "SWAP" else 1.0
+    pos_usd = margin_usd * (args.leverage if args.inst_type != "SPOT" else 1.0)
+    lev_eff = args.leverage if args.inst_type != "SPOT" else 1.0
 
     print("=" * 68)
-    print("🚀 OKX Universal Signal Bot v3.1 ULTRA (Sync Pine Script v6)")
+    print("🚀 OKX Universal Signal Bot v3.2 ULTRA (Unlimited Coins + Sync Pine)")
     print("=" * 68)
-    print(f"Pairs ({len(pairs)})      : {', '.join(pairs)}")
-    print(f"Market / TF      : {args.inst_type} | LTF {args.timeframe} | MTF {args.htf} ({'ON' if not args.no_mtf else 'OFF'})")
+    preview_pairs = ", ".join(pairs[:8]) + (f", ... (+{len(pairs) - 8} lainnya)" if len(pairs) > 8 else "")
+    print(f"Pairs ({len(pairs)})      : {preview_pairs}")
+    print(f"Market / Quote   : {args.inst_type} | Quote: {args.quote.upper()} | Workers: {max(1, args.workers)}")
+    print(f"Timeframe        : LTF {args.timeframe} | MTF {args.htf} ({'ON' if not args.no_mtf else 'OFF'})")
     if args.balance > 0:
         saldo_line = f"${args.balance:.2f} | Margin {args.alloc_pct:g}% (${margin_usd:.2f}) | {lev_eff:g}x (Pos ${pos_usd:.2f})"
     else:
@@ -902,52 +982,77 @@ def main() -> None:
     print("Tekan Ctrl+C untuk menghentikan bot.\n")
 
     last_alerted: dict[str, int] = {}
+    alert_lock = threading.Lock()
     bar_ms = BAR_TO_MS.get(args.timeframe, 900_000)
     cooldown_ms = max(args.cooldown, 0) * bar_ms
 
+    def scan_one(inst_id: str) -> tuple[str, str | None, int | None, str]:
+        pair_lev = args.leverage if inst_id.endswith("-SWAP") else 1.0
+        signal, candle_ts, _score, msg = evaluate_signal(
+            inst_id=inst_id,
+            bar=args.timeframe,
+            htf_bar=args.htf,
+            balance_usdt=args.balance,
+            alloc_pct=args.alloc_pct,
+            leverage=pair_lev,
+            fee_rt_pct=args.fee_pct,
+            min_profit_usd=args.min_profit_usd,
+            require_min_profit=args.require_min_profit,
+            min_score_req=args.min_score,
+            adx_min=args.adx_min,
+            rvol_min=args.rvol_min,
+            min_atr_pct=args.min_atr_pct,
+            use_adx_filter=True,
+            use_trend_filter=True,
+            use_mtf_filter=not args.no_mtf,
+            use_vwap_filter=args.vwap_filter,
+        )
+        return inst_id, signal, candle_ts, msg
+
     try:
         while True:
-            for inst_id in pairs:
-                try:
-                    signal, candle_ts, score, msg = evaluate_signal(
-                        inst_id=inst_id,
-                        bar=args.timeframe,
-                        htf_bar=args.htf,
-                        balance_usdt=args.balance,
-                        alloc_pct=args.alloc_pct,
-                        leverage=lev_eff,
-                        fee_rt_pct=args.fee_pct,
-                        min_profit_usd=args.min_profit_usd,
-                        require_min_profit=args.require_min_profit,
-                        min_score_req=args.min_score,
-                        adx_min=args.adx_min,
-                        rvol_min=args.rvol_min,
-                        min_atr_pct=args.min_atr_pct,
-                        use_adx_filter=True,
-                        use_trend_filter=True,
-                        use_mtf_filter=not args.no_mtf,
-                        use_vwap_filter=args.vwap_filter,
-                    )
+            if is_dynamic_pairs and args.refresh_mins > 0 and (time.monotonic() - last_pairs_refresh) >= args.refresh_mins * 60:
+                refreshed = load_pairs()
+                if refreshed:
+                    pairs = refreshed
+                last_pairs_refresh = time.monotonic()
 
-                    if signal and candle_ts:
-                        prev_ts = last_alerted.get(inst_id)
-                        if prev_ts is not None and (candle_ts - prev_ts) < cooldown_ms:
-                            print(f"[COOLDOWN] {inst_id}: sinyal {signal} dilewati (anti-spam {args.cooldown} candle)")
-                            continue
+            cycle_start = time.monotonic()
+            quiet_mode = (len(pairs) > 25) and (not args.verbose)
+            signals_found = 0
+            errors_count = 0
 
-                        clean_text = msg.replace("<b>", "").replace("</b>", "").replace("<i>", "").replace("</i>", "")
-                        print("\n" + "*" * 56)
-                        print(clean_text)
-                        print("*" * 56 + "\n")
+            with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+                futures = {pool.submit(scan_one, iid): iid for iid in pairs}
+                for fut in as_completed(futures):
+                    iid = futures[fut]
+                    try:
+                        inst_id, signal, candle_ts, msg = fut.result()
+                        if signal and candle_ts:
+                            with alert_lock:
+                                prev_ts = last_alerted.get(inst_id)
+                                if prev_ts is not None and (candle_ts - prev_ts) < cooldown_ms:
+                                    if not quiet_mode:
+                                        print(f"[COOLDOWN] {inst_id}: sinyal {signal} dilewati (anti-spam {args.cooldown} candle)")
+                                    continue
+                                if prev_ts != candle_ts:
+                                    last_alerted[inst_id] = candle_ts
+                                    signals_found += 1
+                                    clean_text = msg.replace("<b>", "").replace("</b>", "").replace("<i>", "").replace("</i>", "")
+                                    print("\n" + "*" * 56)
+                                    print(clean_text)
+                                    print("*" * 56 + "\n")
+                                    send_telegram(tg_token, tg_chat_id, msg)
+                        elif not quiet_mode:
+                            print(msg)
+                    except Exception as e:
+                        errors_count += 1
+                        if not quiet_mode:
+                            print(f"[ERROR] {iid}: {e}")
 
-                        if prev_ts != candle_ts:
-                            last_alerted[inst_id] = candle_ts
-                            send_telegram(tg_token, tg_chat_id, msg)
-                    else:
-                        print(msg)
-
-                except Exception as e:
-                    print(f"[ERROR] {inst_id}: {e}")
+            elapsed = time.monotonic() - cycle_start
+            now_str = datetime.now(WIB).strftime("%H:%M:%S WIB")
+            print(f"[SCAN {now_str}] {len(pairs)} koin selesai dalam {elapsed:.1f}s | Sinyal baru: {signals_found} | Error/Skip: {errors_count}")
 
             if args.once:
                 print("\n[INFO] Mode --once selesai.")
