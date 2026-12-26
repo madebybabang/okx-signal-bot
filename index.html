@@ -334,8 +334,31 @@
     .swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
 
     canvas { width: 100%; display: block; }
-    #priceChart { height: 340px; }
-    #rsiChart { height: 105px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+    #priceChart { height: 340px; cursor: crosshair; touch-action: pan-y; }
+    #priceChart.dragging { cursor: grabbing; }
+    #rsiChart { height: 105px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; touch-action: pan-y; }
+    .chart-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .chart-tool-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .chart-tool-btn:hover { border-color: var(--border-hi); background: var(--card-2); }
+    .chart-tool-btn.live-back { border-color: var(--accent); color: var(--accent); }
+    .ohlc-bar {
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 6px;
+      min-height: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
 
     /* Confluence Chips */
     .conf-grid {
@@ -456,6 +479,7 @@
       .conf-chip { flex: 0 0 auto; min-width: 78px; padding: 7px 8px; }
 
       #priceChart { height: 250px; }
+      .chart-tool-btn { min-height: 44px; min-width: 44px; padding: 8px 12px; }
     }
 
     /* Toast Alert Stack */
@@ -621,16 +645,22 @@
     <div class="panel">
       <div class="panel-head">
         <div class="panel-title" id="chartTitle">Chart Harga & Level Eksekusi</div>
-    <div class="legend">
-      <span><i class="swatch" style="background:#22d3ee"></i>EMA 9</span>
-      <span><i class="swatch" style="background:#f59e0b"></i>EMA 21</span>
-      <span><i class="swatch" style="background:#a78bfa"></i>EMA 50</span>
-      <span><i class="swatch" style="background:#94a3b8"></i>EMA 200</span>
-      <span><i class="swatch" style="background:#eab308"></i>VWAP</span>
-      <span><i class="swatch" style="background:#10b981"></i>TP1/2</span>
-      <span><i class="swatch" style="background:#ef4444"></i>SL</span>
-    </div>
+        <div class="chart-tools">
+          <div class="legend">
+            <span><i class="swatch" style="background:#22d3ee"></i>EMA 9</span>
+            <span><i class="swatch" style="background:#f59e0b"></i>EMA 21</span>
+            <span><i class="swatch" style="background:#a78bfa"></i>EMA 50</span>
+            <span><i class="swatch" style="background:#94a3b8"></i>EMA 200</span>
+            <span><i class="swatch" style="background:#eab308"></i>VWAP</span>
+            <span><i class="swatch" style="background:#10b981"></i>TP1/2</span>
+            <span><i class="swatch" style="background:#ef4444"></i>SL</span>
+          </div>
+          <button type="button" id="zoomOutBtn" class="chart-tool-btn" aria-label="Zoom Out Chart">-</button>
+          <button type="button" id="zoomInBtn" class="chart-tool-btn" aria-label="Zoom In Chart">+</button>
+          <button type="button" id="resetChartBtn" class="chart-tool-btn live-back hidden">Ke Live</button>
+        </div>
       </div>
+      <div class="ohlc-bar" id="ohlcBar">Geser chart ke kiri/kanan untuk melihat riwayat, scroll atau cubit untuk zoom.</div>
       <canvas id="priceChart"></canvas>
       <canvas id="rsiChart"></canvas>
     </div>
@@ -695,6 +725,11 @@ const state = {
   wsPub: null,
   wsSubKey: "",
   alertedKeys: new Set(),
+  chartView: 110,
+  chartOffset: 0,
+  crossIdx: null,
+  crossY: null,
+  lastAnalysis: null,
   scanResults: new Map(), // instId -> { dir, score, adx, rsi }
   favs: new Set(JSON.parse(localStorage.getItem("okx_favs") || '["BTC-USDT-SWAP","ETH-USDT-SWAP","SOL-USDT-SWAP"]')),
   deferredPrompt: null,
@@ -1116,32 +1151,43 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
 }
 
 function drawCharts(a) {
+  if (!a || !a.candles.length) return;
+  state.lastAnalysis = a;
   const { candles, ema9, ema21, ema50, ema200, vwapSeries, rsi, signals, e1, e2, tp1, tp2, sl } = a;
   const dpr = window.devicePixelRatio || 1;
   const pCanvas = $("priceChart"), rCanvas = $("rsiChart");
   const pw = pCanvas.clientWidth, ph = pCanvas.clientHeight;
+  if (!pw || !ph) return;
   pCanvas.width = pw * dpr; pCanvas.height = ph * dpr;
   const ctx = pCanvas.getContext("2d");
   ctx.scale(dpr, dpr);
 
-  const viewCount = Math.min(candles.length, 130);
-  const startIdx = candles.length - viewCount;
-  const viewCandles = candles.slice(startIdx);
+  const viewCount = Math.min(candles.length, Math.max(25, Math.round(state.chartView)));
+  const maxOffset = Math.max(0, candles.length - viewCount);
+  state.chartOffset = Math.min(maxOffset, Math.max(0, state.chartOffset));
+  const endIdx = candles.length - Math.round(state.chartOffset);
+  const startIdx = Math.max(0, endIdx - viewCount);
+  const viewCandles = candles.slice(startIdx, endIdx);
 
-  const padL = 8, padR = 78, padT = 16, padB = 18;
+  $("resetChartBtn").classList.toggle("hidden", state.chartOffset < 1);
+
+  const padL = 8, padR = 78, padT = 14, padB = 22;
   const plotW = pw - padL - padR, plotH = ph - padT - padB;
 
   let minP = Infinity, maxP = -Infinity;
   viewCandles.forEach(c => { minP = Math.min(minP, c.low); maxP = Math.max(maxP, c.high); });
-  [tp1, tp2, sl, e1, e2].forEach(lvl => {
-    if (Number.isFinite(lvl) && lvl > minP * 0.85 && lvl < maxP * 1.15) {
-      minP = Math.min(minP, lvl);
-      maxP = Math.max(maxP, lvl);
-    }
-  });
+  if (state.chartOffset < 8) {
+    [tp1, tp2, sl, e1, e2].forEach(lvl => {
+      if (Number.isFinite(lvl) && lvl > minP * 0.85 && lvl < maxP * 1.15) {
+        minP = Math.min(minP, lvl);
+        maxP = Math.max(maxP, lvl);
+      }
+    });
+  }
   const range = (maxP - minP) || 1;
   minP -= range * 0.06; maxP += range * 0.06;
   const yOf = (p) => padT + (1 - (p - minP) / (maxP - minP)) * plotH;
+  const pOf = (y) => maxP - ((y - padT) / plotH) * (maxP - minP);
 
   ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
   ctx.font = "11px -apple-system, sans-serif"; ctx.fillStyle = "#64748b";
@@ -1153,6 +1199,17 @@ function drawCharts(a) {
 
   const stepX = plotW / viewCandles.length;
   const bodyW = Math.max(2, stepX * 0.58);
+
+  // Time axis labels along bottom
+  const timeTicks = Math.min(5, viewCandles.length);
+  for (let t = 0; t < timeTicks; t++) {
+    const cIdx = Math.min(viewCandles.length - 1, Math.floor((t / Math.max(1, timeTicks - 1)) * (viewCandles.length - 1)));
+    const x = padL + cIdx * stepX + stepX / 2;
+    const dt = new Date(viewCandles[cIdx].ts);
+    const lbl = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+    ctx.fillStyle = "#64748b";
+    ctx.fillText(lbl, Math.max(padL, Math.min(pw - padR - 36, x - 14)), ph - 6);
+  }
 
   // Level Lines
   const drawLvl = (val, color, label) => {
@@ -1200,7 +1257,7 @@ function drawCharts(a) {
   drawLine(ema21, "#f59e0b", 1.7);
   drawLine(ema9, "#22d3ee", 1.7);
 
-  signals.filter(s => s.idx >= startIdx).forEach(s => {
+  signals.filter(s => s.idx >= startIdx && s.idx < endIdx).forEach(s => {
     const idx = s.idx - startIdx;
     const x = padL + idx * stepX + stepX / 2;
     const y = s.type === "LONG" ? yOf(candles[s.idx].low) + 14 : yOf(candles[s.idx].high) - 10;
@@ -1209,6 +1266,37 @@ function drawCharts(a) {
     const stars = s.score >= 6 ? "★★★" : s.score >= 4 ? "★" : "";
     ctx.fillText((s.type === "LONG" ? "▲" : "▼") + stars, x - 6, y);
   });
+
+  // Crosshair & OHLC Readout
+  const activeIdx = (state.crossIdx !== null && state.crossIdx >= startIdx && state.crossIdx < endIdx)
+    ? state.crossIdx
+    : endIdx - 1;
+  const ac = candles[activeIdx];
+  if (ac) {
+    const dt = new Date(ac.ts).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+    const e9v = ema9[activeIdx] ? fmtPrice(ema9[activeIdx]) : "-";
+    const e21v = ema21[activeIdx] ? fmtPrice(ema21[activeIdx]) : "-";
+    const rsiv = rsi[activeIdx] ? rsi[activeIdx].toFixed(1) : "-";
+    $("ohlcBar").innerHTML = `<span>${dt}</span><span>O ${fmtPrice(ac.open)}</span><span>H ${fmtPrice(ac.high)}</span><span>L ${fmtPrice(ac.low)}</span><span>C ${fmtPrice(ac.close)}</span><span style="color:#22d3ee">EMA9 ${e9v}</span><span style="color:#f59e0b">EMA21 ${e21v}</span><span style="color:#a78bfa">RSI ${rsiv}</span>`;
+  }
+
+  if (state.crossIdx !== null && state.crossIdx >= startIdx && state.crossIdx < endIdx) {
+    const localIdx = state.crossIdx - startIdx;
+    const cx = padL + localIdx * stepX + stepX / 2;
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = "rgba(148,163,184,0.6)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, ph - padB); ctx.stroke();
+    if (state.crossY !== null && state.crossY >= padT && state.crossY <= ph - padB) {
+      ctx.beginPath(); ctx.moveTo(padL, state.crossY); ctx.lineTo(pw - padR, state.crossY); ctx.stroke();
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(pw - padR + 2, state.crossY - 9, padR - 4, 18);
+      ctx.fillStyle = "#f1f5f9";
+      ctx.fillText(fmtPrice(pOf(state.crossY)), pw - padR + 6, state.crossY + 4);
+    }
+    ctx.restore();
+  }
 
   // RSI
   const rw = rCanvas.clientWidth, rh = rCanvas.clientHeight;
@@ -1666,8 +1754,125 @@ window.addEventListener("resize", () => {
     $("sidebarPane").classList.remove("mob-hidden");
     $("workspacePane").classList.remove("mob-hidden");
   }
-  updateChart();
+  if (state.lastAnalysis) drawCharts(state.lastAnalysis);
 });
+
+// Interactive TradingView-style pan, zoom, pinch, and crosshair
+(function bindChartInteractions() {
+  const canvas = $("priceChart");
+  let dragging = false;
+  let startX = 0;
+  let startOffset = 0;
+  let pinchDist = 0;
+  let pinchView = 110;
+
+  function redraw() {
+    if (state.lastAnalysis) drawCharts(state.lastAnalysis);
+  }
+
+  function updateCrosshair(clientX, clientY) {
+    if (!state.lastAnalysis) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const padL = 8, padR = 78;
+    const plotW = Math.max(1, rect.width - padL - padR);
+    const total = state.lastAnalysis.candles.length;
+    const viewCount = Math.min(total, Math.max(25, Math.round(state.chartView)));
+    const endIdx = total - Math.round(state.chartOffset);
+    const startIdx = Math.max(0, endIdx - viewCount);
+    const ratio = Math.min(1, Math.max(0, (x - padL) / plotW));
+    state.crossIdx = Math.min(endIdx - 1, Math.max(startIdx, startIdx + Math.floor(ratio * viewCount)));
+    state.crossY = y;
+    redraw();
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch" && !e.isPrimary) return;
+    dragging = true;
+    startX = e.clientX;
+    startOffset = state.chartOffset;
+    canvas.classList.add("dragging");
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (dragging && state.lastAnalysis) {
+      const plotW = Math.max(1, canvas.clientWidth - 86);
+      const pxPerBar = plotW / Math.max(25, state.chartView);
+      const deltaBars = (e.clientX - startX) / pxPerBar;
+      const maxOff = Math.max(0, state.lastAnalysis.candles.length - Math.round(state.chartView));
+      state.chartOffset = Math.min(maxOff, Math.max(0, startOffset + deltaBars));
+      state.crossIdx = null;
+      redraw();
+    } else if (e.pointerType === "mouse") {
+      updateCrosshair(e.clientX, e.clientY);
+    }
+  });
+
+  function stopDrag() {
+    dragging = false;
+    canvas.classList.remove("dragging");
+  }
+  canvas.addEventListener("pointerup", (e) => {
+    if (Math.abs(e.clientX - startX) < 5) updateCrosshair(e.clientX, e.clientY);
+    stopDrag();
+  });
+  canvas.addEventListener("pointercancel", stopDrag);
+  canvas.addEventListener("mouseleave", () => {
+    stopDrag();
+    state.crossIdx = null;
+    state.crossY = null;
+    redraw();
+  });
+
+  canvas.addEventListener("wheel", (e) => {
+    if (!state.lastAnalysis) return;
+    e.preventDefault();
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const maxOff = Math.max(0, state.lastAnalysis.candles.length - Math.round(state.chartView));
+      state.chartOffset = Math.min(maxOff, Math.max(0, state.chartOffset - e.deltaX * 0.12));
+    } else {
+      const factor = e.deltaY > 0 ? 1.12 : 0.88;
+      state.chartView = Math.min(state.lastAnalysis.candles.length, Math.max(25, state.chartView * factor));
+    }
+    redraw();
+  }, { passive: false });
+
+  canvas.addEventListener("touchstart", (e) => {
+    if (e.touches.length === 2) {
+      dragging = false;
+      pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      pinchView = state.chartView;
+    }
+  }, { passive: true });
+
+  canvas.addEventListener("touchmove", (e) => {
+    if (e.touches.length === 2 && pinchDist > 0 && state.lastAnalysis) {
+      e.preventDefault();
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      const scale = pinchDist / Math.max(10, d);
+      state.chartView = Math.min(state.lastAnalysis.candles.length, Math.max(25, pinchView * scale));
+      redraw();
+    }
+  }, { passive: false });
+
+  $("zoomInBtn").addEventListener("click", () => {
+    state.chartView = Math.max(25, state.chartView * 0.8);
+    redraw();
+  });
+  $("zoomOutBtn").addEventListener("click", () => {
+    const maxLen = state.lastAnalysis ? state.lastAnalysis.candles.length : 300;
+    state.chartView = Math.min(maxLen, state.chartView * 1.25);
+    redraw();
+  });
+  $("resetChartBtn").addEventListener("click", () => {
+    state.chartOffset = 0;
+    state.chartView = 110;
+    state.crossIdx = null;
+    redraw();
+  });
+})();
 
 document.querySelectorAll("#tfPills .tf-btn").forEach(b => b.classList.toggle("active", b.dataset.tf === state.tf));
 loadAllTickers().then(connectTickerWS);
