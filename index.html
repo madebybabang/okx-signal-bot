@@ -11,6 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>OKX Universal Signal ULTRA: Terminal Sinyal</title>
+  <script defer src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root {
       --bg: #070b12;
@@ -333,10 +334,8 @@
     .legend span { display: inline-flex; align-items: center; gap: 4px; }
     .swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
 
-    canvas { width: 100%; display: block; }
-    #priceChart { height: 340px; cursor: crosshair; touch-action: pan-y; }
-    #priceChart.dragging { cursor: grabbing; }
-    #rsiChart { height: 105px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; touch-action: pan-y; }
+    .tv-chart-box { width: 100%; height: 360px; position: relative; }
+    .tv-rsi-box { width: 100%; height: 110px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; position: relative; }
     .chart-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .chart-tool-btn {
       background: var(--card);
@@ -478,7 +477,8 @@
       .conf-grid::-webkit-scrollbar { display: none; }
       .conf-chip { flex: 0 0 auto; min-width: 78px; padding: 7px 8px; }
 
-      #priceChart { height: 250px; }
+      .tv-chart-box { height: 280px; }
+      .tv-rsi-box { height: 95px; }
       .chart-tool-btn { min-height: 44px; min-width: 44px; padding: 8px 12px; }
     }
 
@@ -657,12 +657,12 @@
           </div>
           <button type="button" id="zoomOutBtn" class="chart-tool-btn" aria-label="Zoom Out Chart">-</button>
           <button type="button" id="zoomInBtn" class="chart-tool-btn" aria-label="Zoom In Chart">+</button>
-          <button type="button" id="resetChartBtn" class="chart-tool-btn live-back hidden">Ke Live</button>
+          <button type="button" id="resetChartBtn" class="chart-tool-btn live-back">Auto / Live</button>
         </div>
       </div>
-      <div class="ohlc-bar" id="ohlcBar">Geser chart ke kiri/kanan untuk melihat riwayat, scroll atau cubit untuk zoom.</div>
-      <canvas id="priceChart"></canvas>
-      <canvas id="rsiChart"></canvas>
+      <div class="ohlc-bar" id="ohlcBar">Geser chart atau angka harga di kanan untuk zoom, double-tap untuk reset Auto.</div>
+      <div id="tvPriceChart" class="tv-chart-box"></div>
+      <div id="tvRsiChart" class="tv-rsi-box"></div>
     </div>
 
     <div class="panel">
@@ -1150,179 +1150,200 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
   };
 }
 
+const tv = {
+  chart: null,
+  rsiChart: null,
+  candleSeries: null,
+  ema9Series: null,
+  ema21Series: null,
+  ema50Series: null,
+  ema200Series: null,
+  vwapSeries: null,
+  rsiSeries: null,
+  priceLines: [],
+  syncing: false,
+  pairKey: "",
+};
+
+function getPriceFormat(px) {
+  if (!Number.isFinite(px) || px <= 0) return { type: "price", precision: 2, minMove: 0.01 };
+  if (px >= 1000) return { type: "price", precision: 2, minMove: 0.01 };
+  if (px >= 1) return { type: "price", precision: 4, minMove: 0.0001 };
+  if (px >= 0.001) return { type: "price", precision: 6, minMove: 0.000001 };
+  return { type: "price", precision: 8, minMove: 0.00000001 };
+}
+
+function updateOhlcBar(timeSec, open, high, low, close, e9, e21, rsiVal) {
+  if (!Number.isFinite(close)) return;
+  const dt = new Date(timeSec * 1000).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  const e9t = Number.isFinite(e9) ? fmtPrice(e9) : "-";
+  const e21t = Number.isFinite(e21) ? fmtPrice(e21) : "-";
+  const rsit = Number.isFinite(rsiVal) ? rsiVal.toFixed(1) : "-";
+  $("ohlcBar").innerHTML = `<span>${dt}</span><span>O ${fmtPrice(open)}</span><span>H ${fmtPrice(high)}</span><span>L ${fmtPrice(low)}</span><span>C ${fmtPrice(close)}</span><span style="color:#22d3ee">EMA9 ${e9t}</span><span style="color:#f59e0b">EMA21 ${e21t}</span><span style="color:#a78bfa">RSI ${rsit}</span>`;
+}
+
+function ensureTVCharts() {
+  if (tv.chart || typeof LightweightCharts === "undefined") return Boolean(tv.chart);
+  const priceEl = $("tvPriceChart"), rsiEl = $("tvRsiChart");
+  const commonLayout = {
+    background: { type: "solid", color: "#0d131f" },
+    textColor: "#94a3b8",
+    fontFamily: "-apple-system, BlinkMacSystemFont, Inter, sans-serif",
+    fontSize: 11,
+  };
+  const commonGrid = {
+    vertLines: { color: "rgba(30, 41, 59, 0.55)" },
+    horzLines: { color: "rgba(30, 41, 59, 0.55)" },
+  };
+
+  tv.chart = LightweightCharts.createChart(priceEl, {
+    width: priceEl.clientWidth || 320,
+    height: priceEl.clientHeight || 300,
+    layout: commonLayout,
+    grid: commonGrid,
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    rightPriceScale: { borderColor: "#1e293b", scaleMargins: { top: 0.1, bottom: 0.1 } },
+    timeScale: { borderColor: "#1e293b", timeVisible: true, secondsVisible: false, rightOffset: 6 },
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
+    handleScale: { axisPressedMouseMove: { time: true, price: true }, mouseWheel: true, pinch: true },
+  });
+
+  tv.candleSeries = tv.chart.addCandlestickSeries({
+    upColor: "#10b981", downColor: "#ef4444",
+    wickUpColor: "#10b981", wickDownColor: "#ef4444",
+    borderVisible: false,
+  });
+  tv.ema9Series = tv.chart.addLineSeries({ color: "#22d3ee", lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
+  tv.ema21Series = tv.chart.addLineSeries({ color: "#f59e0b", lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
+  tv.ema50Series = tv.chart.addLineSeries({ color: "#a78bfa", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+  tv.ema200Series = tv.chart.addLineSeries({ color: "#94a3b8", lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
+  tv.vwapSeries = tv.chart.addLineSeries({ color: "#eab308", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+
+  tv.rsiChart = LightweightCharts.createChart(rsiEl, {
+    width: rsiEl.clientWidth || 320,
+    height: rsiEl.clientHeight || 95,
+    layout: commonLayout,
+    grid: commonGrid,
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    rightPriceScale: { borderColor: "#1e293b", scaleMargins: { top: 0.1, bottom: 0.1 } },
+    timeScale: { borderColor: "#1e293b", visible: false, rightOffset: 6 },
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+    handleScale: { axisPressedMouseMove: { time: true, price: false }, mouseWheel: true, pinch: true },
+  });
+
+  tv.rsiSeries = tv.rsiChart.addLineSeries({ color: "#a78bfa", lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
+  [70, 50, 30].forEach(lvl => {
+    tv.rsiSeries.createPriceLine({ price: lvl, color: "rgba(148,163,184,0.28)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
+  });
+
+  tv.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+    if (tv.syncing || !range) return;
+    tv.syncing = true;
+    tv.rsiChart.timeScale().setVisibleLogicalRange(range);
+    tv.syncing = false;
+  });
+  tv.rsiChart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+    if (tv.syncing || !range) return;
+    tv.syncing = true;
+    tv.chart.timeScale().setVisibleLogicalRange(range);
+    tv.syncing = false;
+  });
+
+  tv.chart.subscribeCrosshairMove((param) => {
+    const tzOffsetSec = 7 * 3600;
+    if (!param || !param.time) {
+      if (state.lastAnalysis) {
+        const idx = state.lastAnalysis.candles.length - 1;
+        const c = state.lastAnalysis.candles[idx];
+        updateOhlcBar(Math.floor(c.ts / 1000), c.open, c.high, c.low, c.close, state.lastAnalysis.ema9[idx], state.lastAnalysis.ema21[idx], state.lastAnalysis.rsi[idx]);
+      }
+      return;
+    }
+    const bar = param.seriesData.get(tv.candleSeries);
+    const e9 = param.seriesData.get(tv.ema9Series);
+    const e21 = param.seriesData.get(tv.ema21Series);
+    const realSec = Number(param.time) - tzOffsetSec;
+    const idx = state.lastAnalysis ? state.lastAnalysis.candles.findIndex(c => Math.floor(c.ts / 1000) === realSec) : -1;
+    const rsiVal = idx >= 0 ? state.lastAnalysis.rsi[idx] : null;
+    if (bar) updateOhlcBar(realSec, bar.open, bar.high, bar.low, bar.close, e9 && e9.value, e21 && e21.value, rsiVal);
+  });
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => {
+      if (priceEl.clientWidth > 0 && priceEl.clientHeight > 0) {
+        tv.chart.applyOptions({ width: priceEl.clientWidth, height: priceEl.clientHeight });
+      }
+      if (rsiEl.clientWidth > 0 && rsiEl.clientHeight > 0) {
+        tv.rsiChart.applyOptions({ width: rsiEl.clientWidth, height: rsiEl.clientHeight });
+      }
+    });
+    ro.observe(priceEl);
+    ro.observe(rsiEl);
+  }
+  return true;
+}
+
 function drawCharts(a) {
   if (!a || !a.candles.length) return;
   state.lastAnalysis = a;
+  if (!ensureTVCharts()) {
+    $("ohlcBar").textContent = "Library chart TradingView sedang dimuat atau tidak tersedia offline.";
+    return;
+  }
+
   const { candles, ema9, ema21, ema50, ema200, vwapSeries, rsi, signals, e1, e2, tp1, tp2, sl } = a;
-  const dpr = window.devicePixelRatio || 1;
-  const pCanvas = $("priceChart"), rCanvas = $("rsiChart");
-  const pw = pCanvas.clientWidth, ph = pCanvas.clientHeight;
-  if (!pw || !ph) return;
-  pCanvas.width = pw * dpr; pCanvas.height = ph * dpr;
-  const ctx = pCanvas.getContext("2d");
-  ctx.scale(dpr, dpr);
-
-  const viewCount = Math.min(candles.length, Math.max(25, Math.round(state.chartView)));
-  const maxOffset = Math.max(0, candles.length - viewCount);
-  state.chartOffset = Math.min(maxOffset, Math.max(0, state.chartOffset));
-  const endIdx = candles.length - Math.round(state.chartOffset);
-  const startIdx = Math.max(0, endIdx - viewCount);
-  const viewCandles = candles.slice(startIdx, endIdx);
-
-  $("resetChartBtn").classList.toggle("hidden", state.chartOffset < 1);
-
-  const padL = 8, padR = 78, padT = 14, padB = 22;
-  const plotW = pw - padL - padR, plotH = ph - padT - padB;
-
-  let minP = Infinity, maxP = -Infinity;
-  viewCandles.forEach(c => { minP = Math.min(minP, c.low); maxP = Math.max(maxP, c.high); });
-  if (state.chartOffset < 8) {
-    [tp1, tp2, sl, e1, e2].forEach(lvl => {
-      if (Number.isFinite(lvl) && lvl > minP * 0.85 && lvl < maxP * 1.15) {
-        minP = Math.min(minP, lvl);
-        maxP = Math.max(maxP, lvl);
+  const tzOffsetSec = 7 * 3600; // WIB display alignment on Lightweight Charts UTC axis
+  const toLine = (arr) => {
+    const out = [];
+    for (let i = 0; i < candles.length; i++) {
+      if (arr[i] !== null && Number.isFinite(arr[i])) {
+        out.push({ time: Math.floor(candles[i].ts / 1000) + tzOffsetSec, value: arr[i] });
       }
-    });
-  }
-  const range = (maxP - minP) || 1;
-  minP -= range * 0.06; maxP += range * 0.06;
-  const yOf = (p) => padT + (1 - (p - minP) / (maxP - minP)) * plotH;
-  const pOf = (y) => maxP - ((y - padT) / plotH) * (maxP - minP);
-
-  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
-  ctx.font = "11px -apple-system, sans-serif"; ctx.fillStyle = "#64748b";
-  for (let g = 0; g <= 4; g++) {
-    const y = padT + (plotH * g) / 4;
-    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(pw - padR, y); ctx.stroke();
-    ctx.fillText(fmtPrice(maxP - (maxP - minP) * (g / 4)), pw - padR + 6, y + 4);
-  }
-
-  const stepX = plotW / viewCandles.length;
-  const bodyW = Math.max(2, stepX * 0.58);
-
-  // Time axis labels along bottom
-  const timeTicks = Math.min(5, viewCandles.length);
-  for (let t = 0; t < timeTicks; t++) {
-    const cIdx = Math.min(viewCandles.length - 1, Math.floor((t / Math.max(1, timeTicks - 1)) * (viewCandles.length - 1)));
-    const x = padL + cIdx * stepX + stepX / 2;
-    const dt = new Date(viewCandles[cIdx].ts);
-    const lbl = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
-    ctx.fillStyle = "#64748b";
-    ctx.fillText(lbl, Math.max(padL, Math.min(pw - padR - 36, x - 14)), ph - 6);
-  }
-
-  // Level Lines
-  const drawLvl = (val, color, label) => {
-    if (!Number.isFinite(val)) return;
-    const y = yOf(val);
-    if (y < padT || y > ph - padB) return;
-    ctx.save();
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = color; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(pw - padR, y); ctx.stroke();
-    ctx.fillStyle = color;
-    ctx.fillText(label, padL + 4, y - 3);
-    ctx.restore();
-  };
-  drawLvl(tp2, "#10b981", "TP2");
-  drawLvl(tp1, "rgba(16,185,129,0.7)", "TP1");
-  drawLvl(e1, "#22d3ee", "E1");
-  drawLvl(e2, "#38bdf8", "E2");
-  drawLvl(sl, "#ef4444", "SL");
-
-  viewCandles.forEach((c, idx) => {
-    const x = padL + idx * stepX + stepX / 2;
-    const isUp = c.close >= c.open;
-    ctx.strokeStyle = isUp ? "#10b981" : "#ef4444";
-    ctx.fillStyle = isUp ? "#10b981" : "#ef4444";
-    ctx.beginPath(); ctx.moveTo(x, yOf(c.high)); ctx.lineTo(x, yOf(c.low)); ctx.stroke();
-    const top = yOf(Math.max(c.open, c.close)), bot = yOf(Math.min(c.open, c.close));
-    ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1.5, bot - top));
-  });
-
-  const drawLine = (arr, color, width = 1.6) => {
-    ctx.strokeStyle = color; ctx.lineWidth = width;
-    ctx.beginPath(); let started = false;
-    for (let idx = 0; idx < viewCandles.length; idx++) {
-      const v = arr[startIdx + idx];
-      if (v === null) continue;
-      const x = padL + idx * stepX + stepX / 2, y = yOf(v);
-      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
     }
-    ctx.stroke();
+    return out;
   };
-  drawLine(ema200, "rgba(148,163,184,0.65)", 1.6);
-  drawLine(ema50, "rgba(167,139,250,0.55)", 1.2);
-  drawLine(vwapSeries, "rgba(234,179,8,0.65)", 1.1);
-  drawLine(ema21, "#f59e0b", 1.7);
-  drawLine(ema9, "#22d3ee", 1.7);
 
-  signals.filter(s => s.idx >= startIdx && s.idx < endIdx).forEach(s => {
-    const idx = s.idx - startIdx;
-    const x = padL + idx * stepX + stepX / 2;
-    const y = s.type === "LONG" ? yOf(candles[s.idx].low) + 14 : yOf(candles[s.idx].high) - 10;
-    ctx.fillStyle = s.type === "LONG" ? "#10b981" : "#ef4444";
-    ctx.font = "bold 10px sans-serif";
-    const stars = s.score >= 6 ? "★★★" : s.score >= 4 ? "★" : "";
-    ctx.fillText((s.type === "LONG" ? "▲" : "▼") + stars, x - 6, y);
-  });
+  tv.candleSeries.applyOptions({ priceFormat: getPriceFormat(a.last.close) });
+  tv.candleSeries.setData(candles.map(c => ({
+    time: Math.floor(c.ts / 1000) + tzOffsetSec,
+    open: c.open, high: c.high, low: c.low, close: c.close,
+  })));
+  tv.ema9Series.setData(toLine(ema9));
+  tv.ema21Series.setData(toLine(ema21));
+  tv.ema50Series.setData(toLine(ema50));
+  tv.ema200Series.setData(toLine(ema200));
+  tv.vwapSeries.setData(toLine(vwapSeries));
+  tv.rsiSeries.setData(toLine(rsi));
 
-  // Crosshair & OHLC Readout
-  const activeIdx = (state.crossIdx !== null && state.crossIdx >= startIdx && state.crossIdx < endIdx)
-    ? state.crossIdx
-    : endIdx - 1;
-  const ac = candles[activeIdx];
-  if (ac) {
-    const dt = new Date(ac.ts).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-    const e9v = ema9[activeIdx] ? fmtPrice(ema9[activeIdx]) : "-";
-    const e21v = ema21[activeIdx] ? fmtPrice(ema21[activeIdx]) : "-";
-    const rsiv = rsi[activeIdx] ? rsi[activeIdx].toFixed(1) : "-";
-    $("ohlcBar").innerHTML = `<span>${dt}</span><span>O ${fmtPrice(ac.open)}</span><span>H ${fmtPrice(ac.high)}</span><span>L ${fmtPrice(ac.low)}</span><span>C ${fmtPrice(ac.close)}</span><span style="color:#22d3ee">EMA9 ${e9v}</span><span style="color:#f59e0b">EMA21 ${e21v}</span><span style="color:#a78bfa">RSI ${rsiv}</span>`;
+  tv.candleSeries.setMarkers(signals.map(s => ({
+    time: Math.floor(s.ts / 1000) + tzOffsetSec,
+    position: s.type === "LONG" ? "belowBar" : "aboveBar",
+    color: s.type === "LONG" ? "#10b981" : "#ef4444",
+    shape: s.type === "LONG" ? "arrowUp" : "arrowDown",
+    text: `${s.type}${s.score >= 6 ? " A+" : s.score >= 4 ? " ★" : ""}`,
+  })));
+
+  tv.priceLines.forEach(pl => tv.candleSeries.removePriceLine(pl));
+  tv.priceLines = [
+    { price: tp2, color: "#10b981", title: "TP2", lineStyle: 2 },
+    { price: tp1, color: "rgba(16,185,129,0.75)", title: "TP1", lineStyle: 2 },
+    { price: e1, color: "#22d3ee", title: "E1", lineStyle: 2 },
+    { price: e2, color: "#38bdf8", title: "E2", lineStyle: 2 },
+    { price: sl, color: "#ef4444", title: "SL", lineStyle: 0 },
+  ].filter(l => Number.isFinite(l.price)).map(l =>
+    tv.candleSeries.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: l.lineStyle, axisLabelVisible: true, title: l.title })
+  );
+
+  const key = `${state.pair}|${state.tf}`;
+  if (tv.pairKey !== key) {
+    tv.pairKey = key;
+    const len = candles.length;
+    tv.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - 110), to: len + 4 });
   }
 
-  if (state.crossIdx !== null && state.crossIdx >= startIdx && state.crossIdx < endIdx) {
-    const localIdx = state.crossIdx - startIdx;
-    const cx = padL + localIdx * stepX + stepX / 2;
-    ctx.save();
-    ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = "rgba(148,163,184,0.6)";
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, ph - padB); ctx.stroke();
-    if (state.crossY !== null && state.crossY >= padT && state.crossY <= ph - padB) {
-      ctx.beginPath(); ctx.moveTo(padL, state.crossY); ctx.lineTo(pw - padR, state.crossY); ctx.stroke();
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(pw - padR + 2, state.crossY - 9, padR - 4, 18);
-      ctx.fillStyle = "#f1f5f9";
-      ctx.fillText(fmtPrice(pOf(state.crossY)), pw - padR + 6, state.crossY + 4);
-    }
-    ctx.restore();
-  }
-
-  // RSI
-  const rw = rCanvas.clientWidth, rh = rCanvas.clientHeight;
-  rCanvas.width = rw * dpr; rCanvas.height = rh * dpr;
-  const rctx = rCanvas.getContext("2d");
-  rctx.scale(dpr, dpr);
-  const rPadT = 8, rPadB = 8, rPlotH = rh - rPadT - rPadB;
-  const ryOf = (v) => rPadT + (1 - v / 100) * rPlotH;
-
-  rctx.strokeStyle = "rgba(148,163,184,0.2)"; rctx.setLineDash([4, 4]);
-  [70, 50, 30].forEach(lvl => {
-    const y = ryOf(lvl);
-    rctx.beginPath(); rctx.moveTo(padL, y); rctx.lineTo(rw - padR, y); rctx.stroke();
-    rctx.fillStyle = "#64748b"; rctx.font = "10px sans-serif";
-    rctx.fillText(String(lvl), rw - padR + 6, y + 3);
-  });
-  rctx.setLineDash([]);
-  rctx.strokeStyle = "#a78bfa"; rctx.lineWidth = 1.6;
-  rctx.beginPath(); let rStart = false;
-  for (let idx = 0; idx < viewCandles.length; idx++) {
-    const v = rsi[startIdx + idx];
-    if (v === null) continue;
-    const x = padL + idx * stepX + stepX / 2, y = ryOf(v);
-    if (!rStart) { rctx.moveTo(x, y); rStart = true; } else rctx.lineTo(x, y);
-  }
-  rctx.stroke();
+  const lastIdx = candles.length - 1;
+  const lc = candles[lastIdx];
+  updateOhlcBar(Math.floor(lc.ts / 1000), lc.open, lc.high, lc.low, lc.close, ema9[lastIdx], ema21[lastIdx], rsi[lastIdx]);
 }
 
 function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandles, htfBar = state.htfBar) {
@@ -1757,136 +1778,41 @@ window.addEventListener("resize", () => {
   if (state.lastAnalysis) drawCharts(state.lastAnalysis);
 });
 
-// Interactive TradingView-style pan, zoom, pinch, and crosshair
-(function bindChartInteractions() {
-  const canvas = $("priceChart");
-  let dragging = false;
-  let startX = 0;
-  let startOffset = 0;
-  let pinchDist = 0;
-  let pinchView = 110;
+// Chart zoom and Auto/Live reset controls
+function zoomTVChart(factor) {
+  if (!tv.chart) return;
+  const ts = tv.chart.timeScale();
+  const range = ts.getVisibleLogicalRange();
+  if (!range) return;
+  const span = Math.max(20, range.to - range.from);
+  const newSpan = Math.min(320, Math.max(20, span * factor));
+  ts.setVisibleLogicalRange({ from: range.to - newSpan, to: range.to });
+}
+$("zoomInBtn").addEventListener("click", () => zoomTVChart(0.78));
+$("zoomOutBtn").addEventListener("click", () => zoomTVChart(1.28));
+$("resetChartBtn").addEventListener("click", () => {
+  if (!tv.chart || !state.lastAnalysis) return;
+  tv.chart.priceScale("right").applyOptions({ autoScale: true });
+  const len = state.lastAnalysis.candles.length;
+  tv.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - 110), to: len + 4 });
+  tv.chart.timeScale().scrollToRealTime();
+});
 
-  function redraw() {
-    if (state.lastAnalysis) drawCharts(state.lastAnalysis);
-  }
-
-  function updateCrosshair(clientX, clientY) {
-    if (!state.lastAnalysis) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    const padL = 8, padR = 78;
-    const plotW = Math.max(1, rect.width - padL - padR);
-    const total = state.lastAnalysis.candles.length;
-    const viewCount = Math.min(total, Math.max(25, Math.round(state.chartView)));
-    const endIdx = total - Math.round(state.chartOffset);
-    const startIdx = Math.max(0, endIdx - viewCount);
-    const ratio = Math.min(1, Math.max(0, (x - padL) / plotW));
-    state.crossIdx = Math.min(endIdx - 1, Math.max(startIdx, startIdx + Math.floor(ratio * viewCount)));
-    state.crossY = y;
-    redraw();
-  }
-
-  canvas.addEventListener("pointerdown", (e) => {
-    if (e.pointerType === "touch" && !e.isPrimary) return;
-    dragging = true;
-    startX = e.clientX;
-    startOffset = state.chartOffset;
-    canvas.classList.add("dragging");
-    canvas.setPointerCapture(e.pointerId);
-  });
-
-  canvas.addEventListener("pointermove", (e) => {
-    if (dragging && state.lastAnalysis) {
-      const plotW = Math.max(1, canvas.clientWidth - 86);
-      const pxPerBar = plotW / Math.max(25, state.chartView);
-      const deltaBars = (e.clientX - startX) / pxPerBar;
-      const maxOff = Math.max(0, state.lastAnalysis.candles.length - Math.round(state.chartView));
-      state.chartOffset = Math.min(maxOff, Math.max(0, startOffset + deltaBars));
-      state.crossIdx = null;
-      redraw();
-    } else if (e.pointerType === "mouse") {
-      updateCrosshair(e.clientX, e.clientY);
+window.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("#tfPills .tf-btn").forEach(b => b.classList.toggle("active", b.dataset.tf === state.tf));
+  loadAllTickers().then(connectTickerWS);
+  updateChart();
+  setInterval(() => {
+    if (!state.auto) return;
+    state.countdown -= 1;
+    if (state.countdown <= 0) {
+      state.countdown = state.autoSec;
+      loadAllTickers();
+      updateChart();
     }
-  });
-
-  function stopDrag() {
-    dragging = false;
-    canvas.classList.remove("dragging");
-  }
-  canvas.addEventListener("pointerup", (e) => {
-    if (Math.abs(e.clientX - startX) < 5) updateCrosshair(e.clientX, e.clientY);
-    stopDrag();
-  });
-  canvas.addEventListener("pointercancel", stopDrag);
-  canvas.addEventListener("mouseleave", () => {
-    stopDrag();
-    state.crossIdx = null;
-    state.crossY = null;
-    redraw();
-  });
-
-  canvas.addEventListener("wheel", (e) => {
-    if (!state.lastAnalysis) return;
-    e.preventDefault();
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-      const maxOff = Math.max(0, state.lastAnalysis.candles.length - Math.round(state.chartView));
-      state.chartOffset = Math.min(maxOff, Math.max(0, state.chartOffset - e.deltaX * 0.12));
-    } else {
-      const factor = e.deltaY > 0 ? 1.12 : 0.88;
-      state.chartView = Math.min(state.lastAnalysis.candles.length, Math.max(25, state.chartView * factor));
-    }
-    redraw();
-  }, { passive: false });
-
-  canvas.addEventListener("touchstart", (e) => {
-    if (e.touches.length === 2) {
-      dragging = false;
-      pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-      pinchView = state.chartView;
-    }
-  }, { passive: true });
-
-  canvas.addEventListener("touchmove", (e) => {
-    if (e.touches.length === 2 && pinchDist > 0 && state.lastAnalysis) {
-      e.preventDefault();
-      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-      const scale = pinchDist / Math.max(10, d);
-      state.chartView = Math.min(state.lastAnalysis.candles.length, Math.max(25, pinchView * scale));
-      redraw();
-    }
-  }, { passive: false });
-
-  $("zoomInBtn").addEventListener("click", () => {
-    state.chartView = Math.max(25, state.chartView * 0.8);
-    redraw();
-  });
-  $("zoomOutBtn").addEventListener("click", () => {
-    const maxLen = state.lastAnalysis ? state.lastAnalysis.candles.length : 300;
-    state.chartView = Math.min(maxLen, state.chartView * 1.25);
-    redraw();
-  });
-  $("resetChartBtn").addEventListener("click", () => {
-    state.chartOffset = 0;
-    state.chartView = 110;
-    state.crossIdx = null;
-    redraw();
-  });
-})();
-
-document.querySelectorAll("#tfPills .tf-btn").forEach(b => b.classList.toggle("active", b.dataset.tf === state.tf));
-loadAllTickers().then(connectTickerWS);
-updateChart();
-setInterval(() => {
-  if (!state.auto) return;
-  state.countdown -= 1;
-  if (state.countdown <= 0) {
-    state.countdown = state.autoSec;
-    loadAllTickers();
-    updateChart();
-  }
-  updateAutoLabel();
-}, 1000);
+    updateAutoLabel();
+  }, 1000);
+});
 </script>
 </body>
 </html>
