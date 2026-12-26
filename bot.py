@@ -199,9 +199,7 @@ def fetch_candles(inst_id: str, bar: str = "15m", limit: int = 300) -> list[dict
     return confirmed if len(confirmed) >= 40 else candles[:-1]
 
 
-# ==========================================
-# TECHNICAL ANALYSIS ENGINE (PURE PYTHON)
-# ==========================================
+# Technical analysis indicators (pure Python)
 
 def calc_sma(values: list[float], period: int) -> list[float | None]:
     out: list[float | None] = [None] * len(values)
@@ -453,9 +451,7 @@ def send_telegram(token: str, chat_id: str, text: str) -> None:
         print(f"[WARN] Gagal kirim Telegram: {e}")
 
 
-# ==========================================
-# UNIVERSAL SIGNAL EVALUATOR (v3.1 ULTRA)
-# ==========================================
+# Signal evaluation engine
 
 def evaluate_signal(
     inst_id: str,
@@ -762,9 +758,7 @@ def evaluate_signal(
     return None, curr_ts, disp_score, term_summary
 
 
-# ==========================================
-# MAIN RUNNER & CLI
-# ==========================================
+# CLI and main polling loop
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(

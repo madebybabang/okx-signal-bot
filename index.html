@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <title>OKX Universal Signal ULTRA — PWA</title>
+  <title>OKX Universal Signal ULTRA: Terminal Sinyal</title>
   <style>
     :root {
       --bg: #070b12;
@@ -38,12 +38,18 @@
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body { height: 100%; margin: 0; }
     body {
-      background: radial-gradient(circle at top right, rgba(34, 211, 238, 0.06), transparent 45%), var(--bg);
+      background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
       display: flex;
       flex-direction: column;
       overflow-x: hidden;
+    }
+    button, a[href], select { cursor: pointer; font-family: inherit; }
+    button:disabled { cursor: not-allowed; opacity: 0.6; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     }
 
     /* Header */
@@ -63,11 +69,11 @@
       flex-wrap: wrap;
     }
     .brand { display: flex; align-items: center; gap: 10px; }
-    .brand img { width: 32px; height: 32px; border-radius: 8px; }
-    .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; }
+    .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; margin: 0; }
     .brand-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--long); box-shadow: 0 0 8px var(--long); display: inline-block; }
-    .dot.offline { background: var(--wait); box-shadow: 0 0 8px var(--wait); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--long); display: inline-block; flex-shrink: 0; }
+    .dot.offline { background: var(--wait); }
 
     .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .tf-pills {
@@ -105,8 +111,8 @@
       transition: 0.15s border-color, 0.15s background;
     }
     button.btn:hover { border-color: var(--border-hi); background: var(--card-2); }
-    button.btn.primary { background: linear-gradient(135deg, #0ea5e9, #22d3ee); color: #041019; border: none; }
-    button.btn.install { background: linear-gradient(135deg, #10b981, #22d3ee); color: #041019; border: none; }
+    button.btn.primary { background: var(--accent); color: #041019; border: none; }
+    button.btn.install { background: var(--long); color: #041019; border: none; }
     .hidden { display: none !important; }
 
     /* Main App Shell */
@@ -193,20 +199,25 @@
       gap: 4px;
     }
     .coin-item {
+      width: 100%;
+      background: transparent;
+      color: inherit;
+      text-align: left;
       display: grid;
-      grid-template-columns: 1fr auto;
+      grid-template-columns: minmax(0, 1fr) auto;
       gap: 4px 10px;
       padding: 9px 10px;
+      min-height: 44px;
       border-radius: 10px;
       border: 1px solid transparent;
-      cursor: pointer;
       transition: 0.12s background, 0.12s border-color;
     }
     .coin-item:hover { background: var(--card); border-color: var(--border); }
+    .coin-item:active { background: var(--card-2); }
     .coin-item.active { background: rgba(34, 211, 238, 0.08); border-color: rgba(34, 211, 238, 0.4); }
-    .coin-name { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
-    .coin-meta { font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
-    .coin-right { text-align: right; }
+    .coin-name { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+    .coin-meta { font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .coin-right { text-align: right; flex-shrink: 0; }
     .coin-px { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .coin-chg { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
     .pos { color: var(--long); }
@@ -257,7 +268,7 @@
 
     .score-dots { display: inline-flex; gap: 4px; align-items: center; }
     .score-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--border-hi); }
-    .score-dot.on { background: var(--accent); box-shadow: 0 0 6px rgba(34,211,238,0.5); }
+    .score-dot.on { background: var(--accent); }
     .hero-reason { font-size: 12.5px; color: var(--muted); }
 
     .hero-right { text-align: right; }
@@ -368,8 +379,7 @@
       left: 0;
       right: 0;
       z-index: 40;
-      background: rgba(7, 11, 18, 0.94);
-      backdrop-filter: blur(12px);
+      background: var(--bg-elev);
       border-top: 1px solid var(--border);
       padding: 6px 12px calc(6px + var(--safe-bottom));
       grid-template-columns: repeat(3, 1fr);
@@ -379,11 +389,11 @@
       background: transparent;
       border: none;
       color: var(--muted);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
-      padding: 6px;
+      min-height: 44px;
+      padding: 8px 6px;
       border-radius: 10px;
-      cursor: pointer;
     }
     .m-nav-btn.active { background: var(--card-2); color: var(--accent); }
 
@@ -399,8 +409,11 @@
       .brand-title { font-size: 13.5px; }
       .header-actions { width: 100%; justify-content: space-between; gap: 6px; }
       .tf-pills { width: 100%; display: grid; grid-template-columns: repeat(5, 1fr); }
-      .tf-btn { padding: 6px 4px; text-align: center; }
-      button.btn { padding: 6px 9px; font-size: 11px; }
+      .tf-btn { min-height: 44px; padding: 8px 4px; text-align: center; }
+      button.btn { min-height: 44px; padding: 8px 11px; font-size: 12px; }
+      .seg-btn { min-height: 40px; }
+      .input { min-height: 44px; }
+      .table-cue { display: block; font-size: 11px; color: var(--dim); margin-bottom: 6px; }
 
       .app-shell {
         grid-template-columns: 1fr;
@@ -458,14 +471,14 @@
       width: calc(100vw - 32px);
       pointer-events: none;
     }
+    .table-cue { display: none; }
     .toast {
       pointer-events: auto;
-      background: rgba(13, 19, 31, 0.96);
-      backdrop-filter: blur(10px);
+      background: var(--bg-elev);
       border: 1px solid var(--accent);
       border-radius: 12px;
       padding: 12px 14px;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+      box-shadow: 0 10px 24px rgba(0,0,0,0.45);
       cursor: pointer;
       animation: slideIn 0.2s ease-out;
     }
@@ -480,34 +493,34 @@
 
 <header>
   <div class="brand">
-    <img src="./icon.svg" alt="OKX Signal" />
+    <img src="./icon.svg" alt="OKX Universal Signal" width="32" height="32" />
     <div>
-      <div class="brand-title">OKX Universal Signal ULTRA</div>
+      <h1 class="brand-title">OKX Universal Signal ULTRA</h1>
       <div class="brand-sub">
-        <span class="dot" id="statusDot"></span>
+        <span class="dot" id="statusDot" aria-hidden="true"></span>
         <span id="statusText">Menghubungkan OKX API...</span>
       </div>
     </div>
   </div>
 
   <div class="header-actions">
-    <div class="tf-pills" id="tfPills">
-      <button class="tf-btn" data-tf="5m">5m</button>
-      <button class="tf-btn active" data-tf="15m">15m</button>
-      <button class="tf-btn" data-tf="30m">30m</button>
-      <button class="tf-btn" data-tf="1H">1H</button>
-      <button class="tf-btn" data-tf="4H">4H</button>
+    <div class="tf-pills" id="tfPills" role="group" aria-label="Pilih Timeframe">
+      <button type="button" class="tf-btn" data-tf="5m">5m</button>
+      <button type="button" class="tf-btn active" data-tf="15m">15m</button>
+      <button type="button" class="tf-btn" data-tf="30m">30m</button>
+      <button type="button" class="tf-btn" data-tf="1H">1H</button>
+      <button type="button" class="tf-btn" data-tf="4H">4H</button>
     </div>
-    <button id="refreshBtn" class="btn primary">↻ Refresh</button>
-    <button id="alertBtn" class="btn">🔔 Alert: ON</button>
-    <button id="autoBtn" class="btn">Auto: ON (20s)</button>
-    <select id="autoInterval" class="input" style="padding:6px 8px; font-size:12px;" title="Interval Auto Refresh">
+    <button type="button" id="refreshBtn" class="btn primary">Refresh</button>
+    <button type="button" id="alertBtn" class="btn" aria-pressed="true">Alert: ON</button>
+    <button type="button" id="autoBtn" class="btn" aria-pressed="true">Auto: ON (20s)</button>
+    <select id="autoInterval" class="input" style="padding:6px 8px; font-size:12px;" aria-label="Interval Auto Refresh">
       <option value="10">10s</option>
       <option value="20" selected>20s</option>
       <option value="30">30s</option>
       <option value="60">60s</option>
     </select>
-    <button id="installBtn" class="btn install hidden">⬇ Install App</button>
+    <button type="button" id="installBtn" class="btn install hidden">Install App</button>
   </div>
 </header>
 
@@ -516,22 +529,22 @@
   <aside class="sidebar" id="sidebarPane">
     <div class="sidebar-head">
       <div class="search-row">
-        <input id="coinSearch" class="input" placeholder="Cari semua koin OKX (SOL, PEPE...)" />
-        <select id="marketFilter" class="input" title="Tipe Market">
+        <input id="coinSearch" class="input" aria-label="Cari koin OKX" placeholder="Cari semua koin OKX (SOL, PEPE...)" />
+        <select id="marketFilter" class="input" aria-label="Filter Tipe Market">
           <option value="SWAP" selected>SWAP</option>
           <option value="SPOT">SPOT</option>
           <option value="ALL">ALL</option>
         </select>
       </div>
       <div class="seg-tabs" id="listTabs">
-        <button class="seg-btn active" data-tab="all">Semua</button>
-        <button class="seg-btn" data-tab="signals">Sinyal</button>
-        <button class="seg-btn" data-tab="gainers">Top %</button>
-        <button class="seg-btn" data-tab="fav">Favorit</button>
+        <button type="button" class="seg-btn active" data-tab="all">Semua</button>
+        <button type="button" class="seg-btn" data-tab="signals">Sinyal</button>
+        <button type="button" class="seg-btn" data-tab="gainers">Top %</button>
+        <button type="button" class="seg-btn" data-tab="fav">Favorit</button>
       </div>
       <div class="scan-bar">
         <span id="pairCountInfo">Memuat daftar koin...</span>
-        <button id="scanTopBtn" class="btn" style="padding:4px 8px; font-size:11px;">⚡ Scan Top 20</button>
+        <button type="button" id="scanTopBtn" class="btn" style="padding:4px 8px; font-size:11px;">Scan Top 20</button>
       </div>
     </div>
     <div class="coin-list" id="coinList"></div>
@@ -543,64 +556,64 @@
       <div class="hero-left">
         <div class="hero-top">
           <span class="pair-title" id="pairTitle">BTC-USDT-SWAP</span>
-          <span class="dir-pill WAIT" id="signalBadge">⏳ WAIT / NEUTRAL</span>
+          <span class="dir-pill WAIT" id="signalBadge">WAIT / NEUTRAL</span>
           <div class="score-dots" id="scoreDots" title="Skor Konfluensi"></div>
-          <button id="favBtn" class="btn" style="padding:4px 8px; font-size:11px;" title="Tambah ke Favorit">☆</button>
+          <button type="button" id="favBtn" class="btn" style="padding:4px 8px; font-size:12px;" aria-label="Tambah ke Favorit" aria-pressed="false">☆</button>
         </div>
         <div class="hero-reason" id="signalReason">Memuat 300 candle dari OKX...</div>
       </div>
       <div class="hero-right">
-        <div class="hero-price" id="priceMain">—</div>
+        <div class="hero-price" id="priceMain">-</div>
         <div class="hero-sub" id="priceSub">15m · Live OKX</div>
       </div>
     </div>
 
     <div class="settings-strip">
-      <div class="field">
+      <label class="field">
         <span>Modal USDT (0=Univ)</span>
         <input id="capitalInput" class="input" type="number" value="0" min="0" step="5" />
-      </div>
-      <div class="field">
+      </label>
+      <label class="field">
         <span>Alokasi %</span>
         <input id="allocInput" class="input" type="number" value="50" min="5" max="100" step="5" />
-      </div>
-      <div class="field">
+      </label>
+      <label class="field">
         <span>Leverage</span>
         <input id="levInput" class="input" type="number" value="10" min="1" max="125" step="1" />
-      </div>
-      <div class="field">
+      </label>
+      <label class="field">
         <span>Pair Custom</span>
         <input id="pairInput" class="input" value="BTC-USDT-SWAP" style="width:140px; text-align:left;" />
-      </div>
+      </label>
     </div>
 
     <div class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-lbl">Limit Entry 1 / 2 (50% / 50%)</div>
-        <div class="kpi-val c-cyan" id="entryVal">—</div>
-        <div class="kpi-sub" id="avgEntrySub">Avg Entry: —</div>
+        <div class="kpi-val c-cyan" id="entryVal">-</div>
+        <div class="kpi-sub" id="avgEntrySub">Avg Entry: -</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-lbl">Target Profit (TP 1 / TP 2)</div>
-        <div class="kpi-val c-long" id="tpVal">—</div>
+        <div class="kpi-val c-long" id="tpVal">-</div>
         <div class="kpi-sub" id="tpPctSub">R:R 1.20 / 2.20</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-lbl">Stop Loss Wajib & Auto BEP</div>
-        <div class="kpi-val c-short" id="slVal">—</div>
+        <div class="kpi-val c-short" id="slVal">-</div>
         <div class="kpi-sub" id="slSub">Geser ke BEP saat TP1 Hit</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-lbl">Estimasi Posisi / ROE</div>
-        <div class="kpi-val c-blue" id="posVal">—</div>
-        <div class="kpi-sub" id="atrSub">ATR(14): — | ADX: —</div>
+        <div class="kpi-val c-blue" id="posVal">-</div>
+        <div class="kpi-sub" id="atrSub">ATR(14): - | ADX: -</div>
       </div>
     </div>
 
     <div class="panel">
       <div class="panel-head">
         <div class="panel-title">Konfluensi Tren & Momentum (Sinkron Pine v3.3 / bot.py)</div>
-        <div class="kpi-sub" id="rsiReadout" style="margin:0;">RSI(14): —</div>
+        <div class="kpi-sub" id="rsiReadout" style="margin:0;">RSI(14): -</div>
       </div>
       <div class="conf-grid" id="confGrid"></div>
     </div>
@@ -627,6 +640,7 @@
         <div class="panel-title">Riwayat Crossover Terbaru (300 Candle)</div>
         <div class="kpi-sub" id="sigCount" style="margin:0;">0 sinyal</div>
       </div>
+      <div class="table-cue">Geser tabel ke kanan untuk melihat kolom TP & SL.</div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -647,15 +661,15 @@
     </div>
 
     <div class="tip">
-      <strong>💡 Panduan Universal PWA:</strong> Klik koin mana saja di panel kiri (tanpa batasan koin) atau gunakan <strong>⚡ Scan Top 20</strong> untuk memindai sinyal aktif langsung di browser. Gunakan <strong>Limit Order Split 50% / 50%</strong> dan geser SL ke <strong>BEP (Avg Entry)</strong> setelah <strong>TP 1 HIT</strong>.
+      <strong>Panduan Eksekusi:</strong> Pilih koin di daftar (atau pakai <strong>Scan Top 20</strong>) untuk memindai sinyal aktif langsung di browser. Gunakan <strong>Limit Order Split 50% / 50%</strong> dan geser SL ke <strong>BEP (Avg Entry)</strong> setelah <strong>TP 1 HIT</strong>.
     </div>
   </section>
 </main>
 
-<nav class="mobile-nav" id="mobileNav">
-  <button class="m-nav-btn active" data-view="chart">📈 Chart & Plan</button>
-  <button class="m-nav-btn" data-view="scanner">🔍 Semua Koin</button>
-  <button class="m-nav-btn" data-view="scan20">⚡ Scan Top 20</button>
+<nav class="mobile-nav" id="mobileNav" aria-label="Navigasi Mobile">
+  <button type="button" class="m-nav-btn active" data-view="chart">Chart & Plan</button>
+  <button type="button" class="m-nav-btn" data-view="scanner">Semua Koin</button>
+  <button type="button" class="m-nav-btn" data-view="scan20">Scan Top 20</button>
 </nav>
 
 <div class="toast-stack" id="toastStack"></div>
@@ -737,10 +751,9 @@ function triggerSignalAlert(pair, tf, dir, score, price, ts, reasonText = "") {
   if (state.alertedKeys.has(key)) return;
   state.alertedKeys.add(key);
 
-  const tier = score >= 6 ? "★★★ A+" : score >= 4 ? "★ STRONG" : "";
-  const icon = dir === "LONG" ? "🟢" : "🔴";
-  const title = `${icon} ${dir} ${tier} — ${pair} (${tf})`;
-  const body = `Harga: ${fmtPrice(price)} | Skor: ${score}/7${reasonText ? " · " + reasonText : ""}`;
+  const tier = score >= 6 ? "A+" : score >= 4 ? "STRONG" : "";
+  const title = `${dir}${tier ? " " + tier : ""} : ${pair} (${tf})`;
+  const body = `Harga: ${fmtPrice(price)} | Skor: ${score}/7${reasonText ? " | " + reasonText : ""}`;
 
   playSignalBeep(dir);
 
@@ -1231,14 +1244,14 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   const levVal = pair.endsWith("-SWAP") ? Math.max(1, Number($("levInput").value) || 10) : 1;
 
   const badgeText = a.isFreshCross
-    ? (a.status === "LONG" ? `🟢 ${a.activeScore >= 6 ? "A+ " : ""}LONG` : `🔴 ${a.activeScore >= 6 ? "A+ " : ""}SHORT`)
-    : (a.status === "LONG" ? "🟢 BIAS BULLISH" : a.status === "SHORT" ? "🔴 BIAS BEARISH" : "⏳ WAIT");
+    ? (a.status === "LONG" ? `${a.activeScore >= 6 ? "A+ " : ""}LONG` : `${a.activeScore >= 6 ? "A+ " : ""}SHORT`)
+    : (a.status === "LONG" ? "BIAS BULLISH" : a.status === "SHORT" ? "BIAS BEARISH" : "WAIT");
 
   const reason = a.isFreshCross
-    ? `EMA 9 baru memotong EMA 21 searah momentum (ADX ${a.lastADX.toFixed(1)}, Skor ${a.activeScore}/7).`
+    ? `EMA 9 memotong EMA 21 searah momentum (ADX ${a.lastADX.toFixed(1)}, Skor ${a.activeScore}/7).`
     : (a.lastADX < 18
-      ? `Market sideways (ADX ${a.lastADX.toFixed(1)} < 18) — tunggu breakout atau pilih koin lain.`
-      : `Trend ${a.status === "LONG" ? "Bullish" : "Bearish"} berjalan — tunggu crossover baru EMA 9/21.`);
+      ? `Market sideways (ADX ${a.lastADX.toFixed(1)} < 18). Tunggu breakout atau pilih koin lain.`
+      : `Trend ${a.status === "LONG" ? "Bullish" : "Bearish"} berjalan. Tunggu crossover baru EMA 9/21.`);
 
   $("pairTitle").textContent = pair;
   $("signalBanner").className = `signal-hero ${a.status}`;
@@ -1248,6 +1261,7 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   $("priceMain").textContent = fmtPrice(a.last.close);
   $("priceSub").textContent = `${bar} · ${isLive ? "Live OKX" : "Mode Demo"} · ${levVal}x`;
   $("favBtn").textContent = state.favs.has(pair) ? "★" : "☆";
+  $("favBtn").setAttribute("aria-pressed", String(state.favs.has(pair)));
 
   // Score Dots
   $("scoreDots").innerHTML = Array.from({ length: 7 }, (_, idx) =>
@@ -1356,17 +1370,17 @@ function renderCoinList() {
     const badge = sc
       ? `<span class="tag ${sc.adx < 18 ? "SW" : sc.dir}">${sc.adx < 18 ? "SW" : sc.dir} ${sc.score}/7</span>`
       : `<span class="tag">${t.instType}</span>`;
-    return `<div class="coin-item ${t.instId === state.pair ? "active" : ""}" data-pair="${t.instId}">
-      <div>
-        <div class="coin-name">${t.instId.replace("-USDT-SWAP", "").replace("-USDT", "")} ${badge}</div>
+    return `<button type="button" class="coin-item ${t.instId === state.pair ? "active" : ""}" data-pair="${t.instId}">
+      <div style="min-width:0;">
+        <div class="coin-name"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.instId.replace("-USDT-SWAP", "").replace("-USDT", "")}</span> ${badge}</div>
         <div class="coin-meta"><span>${t.instId}</span></div>
       </div>
       <div class="coin-right">
         <div class="coin-px">${fmtPrice(t.last)}</div>
         <div class="coin-chg ${t.chgPct >= 0 ? "pos" : "neg"}">${t.chgPct >= 0 ? "+" : ""}${t.chgPct.toFixed(2)}%</div>
       </div>
-    </div>`;
-  }).join("") || `<div style="padding:16px; font-size:12px; color:var(--muted); text-align:center;">Tidak ada koin cocok. Ketik pair di kolom Pair Custom.</div>`;
+    </button>`;
+  }).join("") || `<div style="padding:16px; font-size:12px; color:var(--muted); text-align:center;">Tidak ada koin cocok. Ubah kata kunci pencarian atau ketik langsung di Pair Custom.</div>`;
 }
 
 async function loadAllTickers() {
@@ -1395,7 +1409,7 @@ async function loadAllTickers() {
 
 async function runQuickScan() {
   const btn = $("scanTopBtn");
-  btn.textContent = "⏳ Scanning...";
+  btn.textContent = "Scanning...";
   btn.disabled = true;
   const targets = state.tickers
     .filter(t => state.market === "ALL" || t.instType === state.market)
@@ -1410,7 +1424,7 @@ async function runQuickScan() {
       }
     } catch (_) {}
   }
-  btn.textContent = "⚡ Scan Top 20";
+  btn.textContent = "Scan Top 20";
   btn.disabled = false;
   state.tab = "signals";
   document.querySelectorAll("#listTabs .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "signals"));
@@ -1591,6 +1605,7 @@ $("pairInput").addEventListener("change", updateChart);
 
 function updateAutoLabel() {
   $("autoBtn").textContent = state.auto ? `Auto: ON (${state.countdown}s)` : "Auto: OFF";
+  $("autoBtn").setAttribute("aria-pressed", String(state.auto));
 }
 
 $("autoInterval").value = String(state.autoSec);
@@ -1604,7 +1619,8 @@ $("autoInterval").addEventListener("change", (e) => {
 });
 
 function updateAlertLabel() {
-  $("alertBtn").textContent = state.alertOn ? "🔔 Alert: ON" : "🔕 Alert: OFF";
+  $("alertBtn").textContent = state.alertOn ? "Alert: ON" : "Alert: OFF";
+  $("alertBtn").setAttribute("aria-pressed", String(state.alertOn));
 }
 updateAlertLabel();
 $("alertBtn").addEventListener("click", async () => {
