@@ -25,7 +25,7 @@ swingLen     = input.int(8,   "Swing High/Low Lookback", minval=3, group=grpInd)
 grpFilter        = "FILTER KONFLUENSI & AKURASI"
 minScoreReq      = input.int(4, "Minimal Skor Konfluensi (0-7)", minval=0, maxval=7, group=grpFilter)
 useAdxFilter     = input.bool(true,  "Filter Anti-Sideways (ADX >= Min)", group=grpFilter)
-useAtrFilter     = input.bool(true,  "Filter Volatilitas Minimal (ATR% >= Min)", group=grpFilter)
+useAtrFilter     = input.bool(false, "Filter Volatilitas Minimal (ATR% >= Min)", group=grpFilter)
 useTrendFilter   = input.bool(true,  "Filter Wajib Searah EMA 200 (LTF)", group=grpFilter)
 useMtfFilter     = input.bool(true,  "Filter Wajib Searah EMA 200 (MTF)", group=grpFilter)
 useVwapFilter    = input.bool(false, "Filter Wajib Searah VWAP", group=grpFilter)
@@ -36,7 +36,7 @@ onlyConfirmed    = input.bool(true,  "Sinyal Hanya Saat Candle Tutup (Anti-Repai
 // 3. INPUTS: MODAL & LEVERAGE (FUTURES)
 // ==========================================
 grpPos           = "MODAL & LEVERAGE (FUTURES)"
-balanceUsdt      = input.float(9.30, "Saldo Modal (USDT, Rp 150rb ≈ 9.30)", step=0.5, minval=0.1, group=grpPos)
+balanceUsdt      = input.float(8.13, "Saldo Modal (USDT, Rp 150rb ≈ 8.13)", step=0.5, minval=0.1, group=grpPos)
 allocPct         = input.float(50.0, "Alokasi Margin per Trade (%)", step=5.0, minval=1.0, maxval=100.0, group=grpPos)
 leverageVal      = input.float(10.0, "Leverage Futures (x, 1 = Spot)", step=1.0, minval=1.0, maxval=125.0, group=grpPos)
 feeRtPct         = input.float(0.07, "Est. Fee Round-Trip OKX (%)", step=0.01, minval=0.0, group=grpPos)

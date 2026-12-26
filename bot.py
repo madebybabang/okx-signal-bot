@@ -414,7 +414,7 @@ def evaluate_signal(
     inst_id: str,
     bar: str = "15m",
     htf_bar: str = "1H",
-    balance_usdt: float = 9.30,
+    balance_usdt: float = 8.13,
     alloc_pct: float = 50.0,
     leverage: float = 10.0,
     fee_rt_pct: float = 0.07,
@@ -423,7 +423,7 @@ def evaluate_signal(
     min_score_req: int = 4,
     adx_min: float = 18.0,
     rvol_min: float = 1.15,
-    min_atr_pct: float = 0.35,
+    min_atr_pct: float = 0.0,
     use_adx_filter: bool = True,
     use_trend_filter: bool = True,
     use_mtf_filter: bool = True,
@@ -696,14 +696,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--pairs",
         type=str,
-        default=os.getenv("PAIRS", "SOL-USDT-SWAP,DOGE-USDT-SWAP,PEPE-USDT-SWAP"),
-        help="Daftar pair pisahkan koma (misal: BTC-USDT-SWAP,SOL-USDT-SWAP) atau 'top'",
+        default=os.getenv("PAIRS", "top"),
+        help="Daftar pair pisahkan koma (misal: BTC-USDT-SWAP,SOL-USDT-SWAP) atau 'top' untuk scan universal volume tertinggi",
     )
     parser.add_argument(
         "--top",
         type=int,
-        default=0,
-        help="Otomatis ambil N koin volume tertinggi di OKX (misal: --top 10)",
+        default=int(os.getenv("TOP_N", "15")),
+        help="Otomatis scan N koin volume tertinggi di OKX saat --pairs top (default: 15)",
     )
     parser.add_argument(
         "--inst-type",
@@ -727,8 +727,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--balance",
         type=float,
-        default=float(os.getenv("BALANCE_USDT", "9.30")),
-        help="Saldo modal acuan dalam USDT (Rp 150.000 ≈ 9.30 USDT)",
+        default=float(os.getenv("BALANCE_USDT", "8.13")),
+        help="Saldo modal acuan dalam USDT (Rp 150.000 ≈ 8.13 USDT)",
     )
     parser.add_argument(
         "--alloc-pct",
@@ -781,8 +781,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--min-atr-pct",
         type=float,
-        default=float(os.getenv("MIN_ATR_PCT", "0.35")),
-        help="Minimal volatilitas ATR%% untuk melewati koin sideways/mati",
+        default=float(os.getenv("MIN_ATR_PCT", "0.0")),
+        help="Minimal volatilitas ATR%% (0.0 = universal, tidak pilih-pilih koin)",
     )
     parser.add_argument(
         "--vwap-filter",
@@ -835,8 +835,8 @@ def main() -> None:
     tg_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     tg_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-    if args.top > 0 or args.pairs.lower().strip() in ("top", "auto"):
-        top_n = args.top if args.top > 0 else 10
+    if args.pairs.lower().strip() in ("top", "auto"):
+        top_n = args.top if args.top > 0 else 15
         print(f"[*] Mengambil Top {top_n} pair volume tertinggi dari OKX ({args.inst_type})...")
         pairs = fetch_top_volume_pairs(limit=top_n, inst_type=args.inst_type)
     else:
