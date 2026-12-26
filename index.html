@@ -1254,6 +1254,8 @@ function connectCandleWS() {
 
     ws.onopen = () => {
       ws.send(JSON.stringify({ op: "subscribe", args: [{ channel, instId: state.pair }] }));
+      $("statusDot").className = "dot";
+      $("statusText").textContent = `Real-time WS · ${new Date().toLocaleTimeString("id-ID")}`;
       pingTimer = setInterval(() => {
         if (ws.readyState === 1) ws.send("ping");
       }, 20000);
