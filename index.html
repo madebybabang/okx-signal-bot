@@ -348,6 +348,24 @@
     .swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
 
     .tv-chart-box { width: 100%; height: 360px; position: relative; }
+    .chart-countdown-badge {
+      position: absolute;
+      top: 10px;
+      right: 75px;
+      z-index: 10;
+      background: rgba(13, 19, 31, 0.88);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      color: var(--accent);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
     .tv-rsi-box { width: 100%; height: 110px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; position: relative; }
     .chart-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .chart-tool-btn {
@@ -685,7 +703,9 @@
         </div>
       </div>
       <div class="ohlc-bar" id="ohlcBar">Geser chart atau angka harga di kanan untuk zoom, double-tap untuk reset Auto.</div>
-      <div id="tvPriceChart" class="tv-chart-box"></div>
+      <div id="tvPriceChart" class="tv-chart-box">
+        <div id="chartCountdownBadge" class="chart-countdown-badge">Close: --</div>
+      </div>
       <div id="tvRsiChart" class="tv-rsi-box"></div>
     </div>
 
@@ -2036,10 +2056,11 @@ setInterval(() => {
   const lastC = state.candles[state.candles.length - 1];
   const tfMs = getTfMs(state.tf);
   const msLeft = Math.max(0, lastC.ts + tfMs - Date.now());
-  const el = $("barCountdown");
-  if (el) {
-    el.textContent = `Close: ${fmtCountdown(msLeft)}`;
-  }
+  const cdText = `Close: ${fmtCountdown(msLeft)}`;
+  const el1 = $("barCountdown");
+  if (el1) el1.textContent = cdText;
+  const el2 = $("chartCountdownBadge");
+  if (el2) el2.textContent = cdText;
 }, 1000);
 </script>
 </body>
