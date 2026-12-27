@@ -1506,11 +1506,13 @@ function getPriceFormat(px) {
 
 function updateOhlcBar(timeSec, open, high, low, close, e9, e21, rsiVal) {
   if (!Number.isFinite(close)) return;
-  const dt = new Date(timeSec * 1000).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  const dt = new Date(timeSec * 1000).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   const e9t = Number.isFinite(e9) ? fmtPrice(e9) : "-";
   const e21t = Number.isFinite(e21) ? fmtPrice(e21) : "-";
   const rsit = Number.isFinite(rsiVal) ? rsiVal.toFixed(1) : "-";
-  $("ohlcBar").innerHTML = `<span>${dt}</span><span>O ${fmtPrice(open)}</span><span>H ${fmtPrice(high)}</span><span>L ${fmtPrice(low)}</span><span>C ${fmtPrice(close)}</span><span style="color:#22d3ee">EMA9 ${e9t}</span><span style="color:#f59e0b">EMA21 ${e21t}</span><span style="color:#a78bfa">RSI ${rsit}</span>`;
+  const candleCount = state.candles ? state.candles.length : 300;
+  const warn = candleCount < 200 ? `<span style="color:var(--wait); font-weight:600; margin-left:8px;">⚠️ Kurang dari 200 bar (${candleCount}), EMA 200 belum akurat</span>` : "";
+  $("ohlcBar").innerHTML = `<span>${dt}</span><span>O ${fmtPrice(open)}</span><span>H ${fmtPrice(high)}</span><span>L ${fmtPrice(low)}</span><span>C ${fmtPrice(close)}</span><span style="color:#22d3ee">EMA9 ${e9t}</span><span style="color:#f59e0b">EMA21 ${e21t}</span><span style="color:#a78bfa">RSI ${rsit}</span>${warn}`;
 }
 
 function ensureTVCharts() {
@@ -1585,18 +1587,21 @@ function ensureTVCharts() {
     tv.syncing = true;
     tv.rsiChart.timeScale().setVisibleLogicalRange(range);
     tv.syncing = false;
+    const lastIdx = state.lastAnalysis ? state.lastAnalysis.candles.length - 1 : 0;
+    tv.userScrolling = range.to < lastIdx - 4;
   });
   tv.rsiChart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
     if (tv.syncing || !range) return;
     tv.syncing = true;
     tv.chart.timeScale().setVisibleLogicalRange(range);
     tv.syncing = false;
+    const lastIdx = state.lastAnalysis ? state.lastAnalysis.candles.length - 1 : 0;
+    tv.userScrolling = range.to < lastIdx - 4;
   });
 
   tv.chart.subscribeCrosshairMove((param) => {
-    const tzOffsetSec = 7 * 3600;
-    if (!param || !param.time) {
-      if (state.lastAnalysis) {
+    if (!param || !param.time || !param.seriesData.get(tv.candleSeries)) {
+      if (state.lastAnalysis && state.lastAnalysis.candles.length > 0) {
         const idx = state.lastAnalysis.candles.length - 1;
         const c = state.lastAnalysis.candles[idx];
         updateOhlcBar(Math.floor(c.ts / 1000), c.open, c.high, c.low, c.close, state.lastAnalysis.ema9[idx], state.lastAnalysis.ema21[idx], state.lastAnalysis.rsi[idx]);
@@ -1606,10 +1611,10 @@ function ensureTVCharts() {
     const bar = param.seriesData.get(tv.candleSeries);
     const e9 = param.seriesData.get(tv.ema9Series);
     const e21 = param.seriesData.get(tv.ema21Series);
-    const realSec = Number(param.time) - tzOffsetSec;
-    const idx = state.lastAnalysis ? state.lastAnalysis.candles.findIndex(c => Math.floor(c.ts / 1000) === realSec) : -1;
+    const sec = Number(param.time);
+    const idx = state.lastAnalysis ? state.lastAnalysis.candles.findIndex(c => Math.floor(c.ts / 1000) === sec) : -1;
     const rsiVal = idx >= 0 ? state.lastAnalysis.rsi[idx] : null;
-    if (bar) updateOhlcBar(realSec, bar.open, bar.high, bar.low, bar.close, e9 && e9.value, e21 && e21.value, rsiVal);
+    if (bar) updateOhlcBar(sec, bar.open, bar.high, bar.low, bar.close, e9 && e9.value, e21 && e21.value, rsiVal);
   });
 
   if (typeof ResizeObserver !== "undefined") {
@@ -1636,7 +1641,7 @@ function drawCharts(a) {
   }
 
   const { candles, ema9, ema21, ema50, ema200, vwapSeries, rsi, signals, e1, e2, tp1, tp2, sl } = a;
-  const tzOffsetSec = 7 * 3600; // WIB display alignment on Lightweight Charts UTC axis
+  const tzOffsetSec = 0; // Pure UTC epoch seconds matching OKX candles
   const toLine = (arr) => {
     const out = [];
     for (let i = 0; i < candles.length; i++) {
@@ -1699,6 +1704,10 @@ function drawCharts(a) {
   const key = `${state.pair}|${state.tf}`;
   if (tv.pairKey !== key) {
     tv.pairKey = key;
+    tv.userScrolling = false;
+    const len = candles.length;
+    tv.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - 110), to: len + 4 });
+  } else if (!tv.userScrolling) {
     const len = candles.length;
     tv.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - 110), to: len + 4 });
   }
