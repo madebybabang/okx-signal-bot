@@ -1,4 +1,4 @@
-const CACHE_NAME = "okx-signal-pwa-v4.2";
+const CACHE_NAME = "okx-signal-pwa-v4.3";
 const APP_SHELL = [
   "./",
   "./index.html",

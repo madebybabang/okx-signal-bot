@@ -945,17 +945,20 @@ function calcMACD(closes) {
 }
 
 function calcVWAPSeries(candles) {
-  // Rolling 50-bar VWAP series matching bot.py & Pine visual reference
+  // UTC daily session VWAP matching TradingView/Pine ta.vwap(hlc3)
   const out = new Array(candles.length).fill(null);
+  let pv = 0, v = 0, lastDay = -1;
   for (let i = 0; i < candles.length; i++) {
-    const start = Math.max(0, i - 49);
-    let pv = 0, v = 0;
-    for (let j = start; j <= i; j++) {
-      const tp = (candles[j].high + candles[j].low + candles[j].close) / 3;
-      const vol = Math.max(candles[j].vol || 1, 0.00001);
-      pv += tp * vol;
-      v += vol;
+    const day = Math.floor(candles[i].ts / 86400000);
+    if (day !== lastDay) {
+      pv = 0;
+      v = 0;
+      lastDay = day;
     }
+    const tp = (candles[i].high + candles[i].low + candles[i].close) / 3;
+    const vol = Math.max(candles[i].vol || 0, 0.00001);
+    pv += tp * vol;
+    v += vol;
     out[i] = v > 0 ? pv / v : candles[i].close;
   }
   return out;
@@ -1024,11 +1027,12 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
   const macd = calcMACD(closes);
   const vwapSeries = calcVWAPSeries(candles);
 
-  // MTF EMA 200 (exact Pine v3.3 & bot.py logic)
+  // MTF EMA 200 aligned per bar (exact Pine v3.3 & bot.py logic)
   let htfBull = true, htfBear = true, hasMtf = false;
+  let htfCloses = [], htfEma200 = [];
   if (htfCandles.length >= 200) {
-    const htfCloses = htfCandles.map(c => c.close);
-    const htfEma200 = calcEMA(htfCloses, 200);
+    htfCloses = htfCandles.map(c => c.close);
+    htfEma200 = calcEMA(htfCloses, 200);
     const lastHtfEma = htfEma200[htfEma200.length - 1];
     const lastHtfClose = htfCloses[htfCloses.length - 1];
     if (lastHtfEma !== null) {
@@ -1036,6 +1040,19 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
       htfBull = lastHtfClose > lastHtfEma;
       htfBear = lastHtfClose < lastHtfEma;
     }
+  }
+  function getMtfStateAt(ts) {
+    if (!hasMtf) return { ok: false, bull: true, bear: true };
+    let hIdx = -1;
+    for (let j = htfCandles.length - 1; j >= 0; j--) {
+      if (htfCandles[j].ts <= ts) { hIdx = j; break; }
+    }
+    if (hIdx < 0 || htfEma200[hIdx] === null) return { ok: false, bull: true, bear: true };
+    return {
+      ok: true,
+      bull: htfCloses[hIdx] > htfEma200[hIdx],
+      bear: htfCloses[hIdx] < htfEma200[hIdx],
+    };
   }
 
   const i = candles.length - 1;
@@ -1112,48 +1129,127 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
     tp2 = avgE + risk * 2.20;
   }
 
-  // Historical signals with Pine v3.3 filters (score >= 4, ADX >= 18, EMA200, MTF, 5-bar cooldown)
+  // Historical signals & Auto-BEP trade tracker synced with Pine Script v3.3
   const signals = [];
   let lastSigIdx = -999;
+  const trade = {
+    dir: "WAIT",
+    score: 0,
+    status: "MENUNGGU",
+    entry1: null,
+    entry2: null,
+    avgEntry: null,
+    tp1: null,
+    tp2: null,
+    sl: null,
+    slActive: null,
+    rrEst: 1.70,
+  };
+
   for (let idx = 25; idx < candles.length; idx++) {
-    if ((idx - lastSigIdx) < 5) continue;
-    if (!ema9[idx - 1] || !ema21[idx - 1] || !ema9[idx] || !ema21[idx] || !rsi[idx] || !atr[idx]) continue;
-    const up = ema9[idx - 1] <= ema21[idx - 1] && ema9[idx] > ema21[idx] && rsi[idx] < 68 && rsi[idx] > 40 && candles[idx].close > candles[idx].open;
-    const dn = ema9[idx - 1] >= ema21[idx - 1] && ema9[idx] < ema21[idx] && rsi[idx] > 32 && rsi[idx] < 60 && candles[idx].close < candles[idx].open;
-    if (up || dn) {
-      const type = up ? "LONG" : "SHORT";
-      const curAtr = atr[idx], close = candles[idx].close;
-      const cTrendOk = !ema200[idx] || (up ? close > ema200[idx] : close < ema200[idx]);
-      const cAdxOk = adx[idx] >= 18;
-      const cMtfOk = !hasMtf || (up ? htfBull : htfBear);
-      const cTrend = ema200[idx] ? (up ? close > ema200[idx] : close < ema200[idx]) : false;
-      const cStack = ema50[idx] ? (up ? (ema9[idx] > ema21[idx] && ema21[idx] > ema50[idx]) : (ema9[idx] < ema21[idx] && ema21[idx] < ema50[idx])) : false;
-      const cDmi = cAdxOk && (up ? diP[idx] > diM[idx] : diM[idx] > diP[idx]);
-      const cVwap = vwapSeries[idx] ? (up ? close > vwapSeries[idx] : close < vwapSeries[idx]) : false;
-      const cMacd = (macd.line[idx] !== null && macd.sig[idx] !== null) && (up ? macd.line[idx] > macd.sig[idx] : macd.line[idx] < macd.sig[idx]);
-      const cRvol = (volSma[idx] && volSma[idx] > 0) ? (candles[idx].vol / volSma[idx]) >= 1.15 : false;
-      const cMtf = hasMtf ? (up ? htfBull : htfBear) : false;
-      const sc = (cTrend ? 1 : 0) + (cMtf ? 1 : 0) + (cStack ? 1 : 0) + (cDmi ? 1 : 0) + (cVwap ? 1 : 0) + (cMacd ? 1 : 0) + (cRvol ? 1 : 0);
+    const barC = candles[idx];
+    const curAtr = atr[idx];
+    const mtfAt = getMtfStateAt(barC.ts);
 
-      if (!cAdxOk || !cTrendOk || !cMtfOk || sc < 4) continue;
-      lastSigIdx = idx;
+    let fired = false;
+    if ((idx - lastSigIdx) >= 5 && ema9[idx - 1] && ema21[idx - 1] && ema9[idx] && ema21[idx] && rsi[idx] && curAtr) {
+      const up = ema9[idx - 1] <= ema21[idx - 1] && ema9[idx] > ema21[idx] && rsi[idx] < 68 && rsi[idx] > 40 && barC.close > barC.open;
+      const dn = ema9[idx - 1] >= ema21[idx - 1] && ema9[idx] < ema21[idx] && rsi[idx] > 32 && rsi[idx] < 60 && barC.close < barC.open;
+      if (up || dn) {
+        const type = up ? "LONG" : "SHORT";
+        const close = barC.close;
+        const cTrendOk = !ema200[idx] || (up ? close > ema200[idx] : close < ema200[idx]);
+        const cAdxOk = adx[idx] >= 18;
+        const cMtfOk = !mtfAt.ok || (up ? mtfAt.bull : mtfAt.bear);
+        const cTrend = ema200[idx] ? (up ? close > ema200[idx] : close < ema200[idx]) : false;
+        const cStack = ema50[idx] ? (up ? (ema9[idx] > ema21[idx] && ema21[idx] > ema50[idx]) : (ema9[idx] < ema21[idx] && ema21[idx] < ema50[idx])) : false;
+        const cDmi = cAdxOk && (up ? diP[idx] > diM[idx] : diM[idx] > diP[idx]);
+        const cVwap = vwapSeries[idx] ? (up ? close > vwapSeries[idx] : close < vwapSeries[idx]) : false;
+        const cMacd = (macd.line[idx] !== null && macd.sig[idx] !== null) && (up ? macd.line[idx] > macd.sig[idx] : macd.line[idx] < macd.sig[idx]);
+        const cRvol = (volSma[idx] && volSma[idx] > 0) ? (barC.vol / volSma[idx]) >= 1.15 : false;
+        const cMtf = mtfAt.ok ? (up ? mtfAt.bull : mtfAt.bear) : false;
+        const sc = (cTrend ? 1 : 0) + (cMtf ? 1 : 0) + (cStack ? 1 : 0) + (cDmi ? 1 : 0) + (cVwap ? 1 : 0) + (cMacd ? 1 : 0) + (cRvol ? 1 : 0);
 
-      const ce1 = type === "LONG" ? close - curAtr * 0.25 : close + curAtr * 0.25;
-      const ce2 = type === "LONG" ? close - curAtr * 1.50 : close + curAtr * 1.50;
-      const cAvg = (ce1 + ce2) / 2;
-      const cSl = type === "LONG" ? cAvg - curAtr * 1.50 : cAvg + curAtr * 1.50;
-      const cTp1 = type === "LONG" ? cAvg + curAtr * 1.50 * 1.20 : cAvg - curAtr * 1.50 * 1.20;
-      const cTp2 = type === "LONG" ? cAvg + curAtr * 1.50 * 2.20 : cAvg - curAtr * 1.50 * 2.20;
+        if (cAdxOk && cTrendOk && cMtfOk && sc >= 4) {
+          fired = true;
+          lastSigIdx = idx;
+          const swSlice = candles.slice(Math.max(0, idx - 7), idx + 1);
+          const swLow = Math.min(...swSlice.map(c => c.low));
+          const swHigh = Math.max(...swSlice.map(c => c.high));
 
-      signals.push({ idx, type, score: sc, ts: candles[idx].ts, price: close, rsi: rsi[idx], avg: cAvg, tp1: cTp1, tp2: cTp2, sl: cSl });
+          let ce1, ce2, cAvg, cRisk, cSl, cTp1, cTp2;
+          if (up) {
+            ce1 = Math.max(close - curAtr * 0.25, 1e-10);
+            ce2 = Math.max(close - curAtr * 1.50, 1e-10);
+            cAvg = (ce1 + ce2) / 2;
+            const cSlRaw = Math.max(Math.min(swLow - curAtr * 0.2, cAvg - curAtr * 1.50), 1e-10);
+            cRisk = Math.max(cAvg - cSlRaw, curAtr * 0.8);
+            cSl = Math.max(cAvg - cRisk, 1e-10);
+            cTp1 = cAvg + cRisk * 1.20;
+            cTp2 = cAvg + cRisk * 2.20;
+          } else {
+            ce1 = close + curAtr * 0.25;
+            ce2 = close + curAtr * 1.50;
+            cAvg = (ce1 + ce2) / 2;
+            const cSlRaw = Math.max(swHigh + curAtr * 0.2, cAvg + curAtr * 1.50);
+            cRisk = Math.max(cSlRaw - cAvg, curAtr * 0.8);
+            cSl = cAvg + cRisk;
+            cTp1 = cAvg - cRisk * 1.20;
+            cTp2 = cAvg - cRisk * 2.20;
+          }
+
+          trade.dir = type;
+          trade.score = sc;
+          trade.status = "AKTIF";
+          trade.entry1 = ce1;
+          trade.entry2 = ce2;
+          trade.avgEntry = cAvg;
+          trade.sl = cSl;
+          trade.slActive = cSl;
+          trade.tp1 = cTp1;
+          trade.tp2 = cTp2;
+
+          signals.push({ idx, type, score: sc, ts: barC.ts, price: close, rsi: rsi[idx], avg: cAvg, tp1: cTp1, tp2: cTp2, sl: cSl });
+        }
+      }
+    }
+
+    if (!fired && (trade.status === "AKTIF" || trade.status === "TP 1 -> BEP")) {
+      if (trade.dir === "LONG") {
+        if (barC.low <= trade.slActive) {
+          trade.status = trade.status === "TP 1 -> BEP" ? "BEP EXIT" : "KENA SL";
+        } else if (barC.high >= trade.tp2) {
+          trade.status = "TP 2 HIT";
+        } else if (barC.high >= trade.tp1 && trade.status === "AKTIF") {
+          trade.status = "TP 1 -> BEP";
+          trade.slActive = trade.avgEntry;
+        }
+      } else if (trade.dir === "SHORT") {
+        if (barC.high >= trade.slActive) {
+          trade.status = trade.status === "TP 1 -> BEP" ? "BEP EXIT" : "KENA SL";
+        } else if (barC.low <= trade.tp2) {
+          trade.status = "TP 2 HIT";
+        } else if (barC.low <= trade.tp1 && trade.status === "AKTIF") {
+          trade.status = "TP 1 -> BEP";
+          trade.slActive = trade.avgEntry;
+        }
+      }
     }
   }
+
+  const hasTrade = trade.entry1 !== null;
+  const planE1 = hasTrade ? trade.entry1 : e1;
+  const planE2 = hasTrade ? trade.entry2 : e2;
+  const planAvg = hasTrade ? trade.avgEntry : avgE;
+  const planTp1 = hasTrade ? trade.tp1 : tp1;
+  const planTp2 = hasTrade ? trade.tp2 : tp2;
+  const planSl = hasTrade ? trade.slActive : sl;
 
   return {
     candles, ema9, ema21, ema50, ema200, vwapSeries, rsi, atr, signals,
     last, lastRSI, lastATR, lastADX, lastRVOL,
-    status, isFreshCross, activeScore, htfBar, hasMtf,
-    e1, e2, avgE, sl, tp1, tp2,
+    status, isFreshCross, activeScore, htfBar, hasMtf, trade,
+    e1: planE1, e2: planE2, avgE: planAvg, sl: planSl, tp1: planTp1, tp2: planTp2,
     checks: { trendBull, trendBear, mtfBull, mtfBear, hasMtf, stackBull, stackBear, adxOk, diBull, diBear, vwapBull, vwapBear, macdBull, macdBear, volStrong, lastE200 }
   };
 }
@@ -1332,15 +1428,17 @@ function drawCharts(a) {
   })));
 
   tv.priceLines.forEach(pl => tv.candleSeries.removePriceLine(pl));
-  tv.priceLines = [
+  const isTradeOpen = a.trade && (a.trade.status === "AKTIF" || a.trade.status === "TP 1 -> BEP" || a.trade.status === "MENUNGGU");
+  const isBep = a.trade && a.trade.status === "TP 1 -> BEP";
+  tv.priceLines = isTradeOpen ? [
     { price: tp2, color: "#10b981", title: "TP2", lineStyle: 2 },
     { price: tp1, color: "rgba(16,185,129,0.75)", title: "TP1", lineStyle: 2 },
     { price: e1, color: "#22d3ee", title: "E1", lineStyle: 2 },
     { price: e2, color: "#38bdf8", title: "E2", lineStyle: 2 },
-    { price: sl, color: "#ef4444", title: "SL", lineStyle: 0 },
+    { price: sl, color: isBep ? "#f59e0b" : "#ef4444", title: isBep ? "BEP" : "SL", lineStyle: 0 },
   ].filter(l => Number.isFinite(l.price)).map(l =>
     tv.candleSeries.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: l.lineStyle, axisLabelVisible: true, title: l.title })
-  );
+  ) : [];
 
   const key = `${state.pair}|${state.tf}`;
   if (tv.pairKey !== key) {
@@ -1360,19 +1458,35 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   const allocPct = Math.min(100, Math.max(5, Number($("allocInput").value) || 50));
   const levVal = pair.endsWith("-SWAP") ? Math.max(1, Number($("levInput").value) || 10) : 1;
 
+  const t = a.trade;
+  const hasLocked = t && t.entry1 !== null;
+  const dispDir = hasLocked ? t.dir : a.status;
+  const dispScore = hasLocked ? t.score : a.activeScore;
+  const tierTxt = dispScore >= 6 ? " A+" : dispScore >= 4 ? " STRONG" : "";
+
   const badgeText = a.isFreshCross
-    ? (a.status === "LONG" ? `${a.activeScore >= 6 ? "A+ " : ""}LONG` : `${a.activeScore >= 6 ? "A+ " : ""}SHORT`)
-    : (a.status === "LONG" ? "BIAS BULLISH" : a.status === "SHORT" ? "BIAS BEARISH" : "WAIT");
+    ? `${a.status}${a.activeScore >= 6 ? " A+" : a.activeScore >= 4 ? " ★" : ""}`
+    : (hasLocked ? `${t.dir}${tierTxt} · ${t.status}` : (a.status === "LONG" ? "BIAS BULLISH" : a.status === "SHORT" ? "BIAS BEARISH" : "WAIT"));
+
+  const inZone = hasLocked && a.last.close >= Math.min(t.entry1, t.entry2) && a.last.close <= Math.max(t.entry1, t.entry2);
+  const distTp1 = (Math.abs(a.tp1 - a.last.close) / a.last.close * 100).toFixed(2);
+  const distTp2 = (Math.abs(a.tp2 - a.last.close) / a.last.close * 100).toFixed(2);
+  const progTxt = !hasLocked ? "Belum ada sinyal valid di 300 bar"
+    : t.status === "TP 2 HIT" ? "Selesai (TP 2)"
+    : t.status === "KENA SL" ? "Selesai (SL)"
+    : t.status === "BEP EXIT" ? "Selesai (BEP)"
+    : t.status === "TP 1 -> BEP" ? `Menuju TP2 (${distTp2}%)`
+    : (inZone ? "Di Zona Entry" : `Menuju TP1 (${distTp1}%)`);
 
   const reason = a.isFreshCross
-    ? `EMA 9 memotong EMA 21 searah momentum (ADX ${a.lastADX.toFixed(1)}, Skor ${a.activeScore}/7).`
-    : (a.lastADX < 18
-      ? `Market sideways (ADX ${a.lastADX.toFixed(1)} < 18). Tunggu breakout atau pilih koin lain.`
-      : `Trend ${a.status === "LONG" ? "Bullish" : "Bearish"} berjalan. Tunggu crossover baru EMA 9/21.`);
+    ? `Sinyal baru ${a.status} (ADX ${a.lastADX.toFixed(1)}, Skor ${a.activeScore}/7).`
+    : (hasLocked
+      ? `Sinyal terakhir: ${t.dir}${tierTxt} (${t.score}/7) · Status: ${t.status} · ${progTxt}`
+      : `Trend ${a.status === "LONG" ? "Bullish" : "Bearish"} berjalan (ADX ${a.lastADX.toFixed(1)}).`);
 
   $("pairTitle").textContent = pair;
-  $("signalBanner").className = `signal-hero ${a.status}`;
-  $("signalBadge").className = `dir-pill ${a.status}`;
+  $("signalBanner").className = `signal-hero ${hasLocked ? t.dir : a.status}`;
+  $("signalBadge").className = `dir-pill ${hasLocked ? t.dir : a.status}`;
   $("signalBadge").textContent = badgeText;
   $("signalReason").textContent = reason;
   $("priceMain").textContent = fmtPrice(a.last.close);
@@ -1380,21 +1494,21 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   $("favBtn").textContent = state.favs.has(pair) ? "★" : "☆";
   $("favBtn").setAttribute("aria-pressed", String(state.favs.has(pair)));
 
-  // Score Dots
   $("scoreDots").innerHTML = Array.from({ length: 7 }, (_, idx) =>
-    `<span class="score-dot ${idx < a.activeScore ? "on" : ""}"></span>`
-  ).join("") + `<span style="font-size:11px; color:var(--muted); margin-left:4px;">${a.activeScore}/7</span>`;
+    `<span class="score-dot ${idx < dispScore ? "on" : ""}"></span>`
+  ).join("") + `<span style="font-size:11px; color:var(--muted); margin-left:4px;">${dispScore}/7</span>`;
 
-  // KPIs
   $("entryVal").textContent = `${fmtPrice(a.e1)} / ${fmtPrice(a.e2)}`;
-  $("avgEntrySub").textContent = `Avg Entry: ${fmtPrice(a.avgE)}`;
+  $("avgEntrySub").textContent = `Avg Entry: ${fmtPrice(a.avgE)} | R:R 1 : 1.70`;
 
   const tp1Pct = Math.abs(a.tp1 - a.avgE) / a.avgE * 100;
   const tp2Pct = Math.abs(a.tp2 - a.avgE) / a.avgE * 100;
   const slPct = Math.abs(a.sl - a.avgE) / a.avgE * 100;
   $("tpVal").textContent = `${fmtPrice(a.tp1)} / ${fmtPrice(a.tp2)}`;
   $("tpPctSub").textContent = `+${tp1Pct.toFixed(2)}% / +${tp2Pct.toFixed(2)}%`;
-  $("slVal").textContent = `${fmtPrice(a.sl)} (-${slPct.toFixed(2)}%)`;
+  $("slVal").textContent = (hasLocked && t.status === "TP 1 -> BEP")
+    ? `${fmtPrice(a.sl)} (BEP)`
+    : `${fmtPrice(a.sl)} (-${slPct.toFixed(2)}%)`;
 
   const avgTpPct = (tp1Pct + tp2Pct) / 2;
   const tpRoe = avgTpPct * levVal;
@@ -1410,7 +1524,7 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   }
 
   const atrPct = (a.lastATR / a.last.close) * 100;
-  $("atrSub").textContent = `ATR: ${atrPct.toFixed(2)}% | ADX: ${a.lastADX.toFixed(1)} | Funding: ${getFundingCountdownText()}`;
+  $("atrSub").textContent = `ATR: ${atrPct.toFixed(2)}%${atrPct < 0.35 ? " (LOW)" : ""} | ADX: ${a.lastADX.toFixed(1)} | Funding: ${getFundingCountdownText()}`;
   $("rsiReadout").textContent = `RSI(14): ${a.lastRSI.toFixed(1)} | RVOL: ${a.lastRVOL.toFixed(2)}x`;
 
   // Confluence Grid (exact 7-point Pine v3.3 & bot.py sync)
