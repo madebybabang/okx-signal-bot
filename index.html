@@ -612,6 +612,7 @@
       <div class="hero-right">
         <div class="hero-price" id="priceMain">-</div>
         <div class="hero-sub" id="priceSub">15m · Live OKX</div>
+        <div class="hero-sub" id="barCountdown" style="color: var(--accent); font-weight: 600; margin-top:2px;">Close: --</div>
       </div>
     </div>
 
@@ -2035,9 +2036,9 @@ setInterval(() => {
   const lastC = state.candles[state.candles.length - 1];
   const tfMs = getTfMs(state.tf);
   const msLeft = Math.max(0, lastC.ts + tfMs - Date.now());
-  const el = $("priceSub");
+  const el = $("barCountdown");
   if (el) {
-    el.textContent = `${state.tf} · ${state.isLive ? "Live" : "Demo"} · Close: ${fmtCountdown(msLeft)}`;
+    el.textContent = `Close: ${fmtCountdown(msLeft)}`;
   }
 }, 1000);
 </script>
