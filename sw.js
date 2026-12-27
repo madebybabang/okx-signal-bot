@@ -1,4 +1,4 @@
-const CACHE_NAME = "okx-signal-pwa-v4.3";
+const CACHE_NAME = "okx-signal-pwa-v5.0";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -25,10 +25,21 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   // Selalu ambil data live OKX dari network tanpa cache
-  if (url.hostname.includes("okx.com")) {
+  if (url.hostname.includes("okx.com") || event.request.method !== "GET") {
     return;
   }
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    caches.match(event.request).then((cached) => {
+      const fetchPromise = fetch(event.request)
+        .then((response) => {
+          if (response && response.ok && url.origin === self.location.origin) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() => cached);
+      return cached || fetchPromise;
+    })
   );
 });
