@@ -46,8 +46,9 @@
       flex-direction: column;
       overflow-x: hidden;
     }
-    button, a[href], select { cursor: pointer; font-family: inherit; }
-    button:disabled { cursor: not-allowed; opacity: 0.6; }
+    button, a[href], select { cursor: pointer; font-family: inherit; transition: 0.1s transform ease; }
+    button:active { transform: scale(0.97); }
+    button:disabled { cursor: not-allowed; opacity: 0.6; transform: none; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
@@ -402,23 +403,32 @@
       left: 0;
       right: 0;
       z-index: 40;
-      background: var(--bg-elev);
+      background: rgba(13, 19, 31, 0.94);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
       border-top: 1px solid var(--border);
-      padding: 6px 12px calc(6px + var(--safe-bottom));
+      padding: 8px 12px calc(8px + var(--safe-bottom));
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.5);
     }
     .m-nav-btn {
-      background: transparent;
-      border: none;
+      background: var(--card);
+      border: 1px solid var(--border);
       color: var(--muted);
       font-size: 12px;
       font-weight: 700;
       min-height: 44px;
       padding: 8px 6px;
       border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: 0.15s background, 0.15s color, 0.15s border-color, 0.15s transform;
     }
-    .m-nav-btn.active { background: var(--card-2); color: var(--accent); }
+    .m-nav-btn:active { transform: scale(0.97); }
+    .m-nav-btn.active { background: var(--card-2); color: var(--accent); border-color: rgba(34,211,238,0.35); }
 
     @media (max-width: 1024px) {
       .app-shell { grid-template-columns: 280px 1fr; }
@@ -698,9 +708,9 @@
 </main>
 
 <nav class="mobile-nav" id="mobileNav" aria-label="Navigasi Mobile">
-  <button type="button" class="m-nav-btn active" data-view="chart">Chart & Plan</button>
-  <button type="button" class="m-nav-btn" data-view="scanner">Semua Koin</button>
-  <button type="button" class="m-nav-btn" data-view="scan20">Scan Top 20</button>
+  <button type="button" class="m-nav-btn active" data-view="chart">📊 Chart</button>
+  <button type="button" class="m-nav-btn" data-view="scanner">🪙 Koin</button>
+  <button type="button" class="m-nav-btn" data-view="scan20">⚡ Scan 20</button>
 </nav>
 
 <div class="toast-stack" id="toastStack"></div>
