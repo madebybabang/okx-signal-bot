@@ -35,6 +35,17 @@
       --radius: 14px;
       --safe-bottom: env(safe-area-inset-bottom, 0px);
     }
+    body.light-theme {
+      --bg: #f8fafc;
+      --bg-elev: #ffffff;
+      --card: #f1f5f9;
+      --card-2: #e2e8f0;
+      --border: #cbd5e1;
+      --border-hi: #94a3b8;
+      --text: #0f172a;
+      --muted: #475569;
+      --dim: #64748b;
+    }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body { height: 100%; margin: 0; }
@@ -547,6 +558,7 @@
       <button type="button" class="tf-btn" data-tf="4H">4H</button>
     </div>
     <button type="button" id="refreshBtn" class="btn primary">Refresh</button>
+    <button type="button" id="themeBtn" class="btn" aria-label="Ganti Tema">🌙 Dark</button>
     <button type="button" id="alertBtn" class="btn" aria-pressed="true">Alert: ON</button>
     <button type="button" id="autoBtn" class="btn" aria-pressed="true">Auto: ON (20s)</button>
     <select id="autoInterval" class="input" style="padding:6px 8px; font-size:12px;" aria-label="Interval Auto Refresh">
@@ -1256,7 +1268,7 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
   const planSl = hasTrade ? trade.slActive : sl;
 
   return {
-    candles, ema9, ema21, ema50, ema200, vwapSeries, rsi, atr, signals,
+    candles, ema9, ema21, ema50, ema200, vwapSeries, rsi, atr, signals, macd,
     last, lastRSI, lastATR, lastADX, lastRVOL,
     status, isFreshCross, activeScore, htfBar, hasMtf, trade,
     e1: planE1, e2: planE2, avgE: planAvg, sl: planSl, tp1: planTp1, tp2: planTp2,
@@ -1332,6 +1344,13 @@ function ensureTVCharts() {
   tv.ema50Series = tv.chart.addLineSeries({ color: "#a78bfa", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
   tv.ema200Series = tv.chart.addLineSeries({ color: "#94a3b8", lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
   tv.vwapSeries = tv.chart.addLineSeries({ color: "#eab308", lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+  tv.volumeSeries = tv.chart.addHistogramSeries({
+    priceFormat: { type: 'volume' },
+    priceScaleId: 'volume',
+  });
+  tv.chart.priceScale('volume').applyOptions({
+    scaleMargins: { top: 0.75, bottom: 0 },
+  });
 
   tv.rsiChart = LightweightCharts.createChart(rsiEl, {
     width: rsiEl.clientWidth || 320,
@@ -1346,6 +1365,12 @@ function ensureTVCharts() {
   });
 
   tv.rsiSeries = tv.rsiChart.addLineSeries({ color: "#a78bfa", lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
+  tv.macdSeries = tv.rsiChart.addHistogramSeries({
+    priceScaleId: 'macd',
+  });
+  tv.rsiChart.priceScale('macd').applyOptions({
+    scaleMargins: { top: 0.65, bottom: 0 },
+  });
   [70, 50, 30].forEach(lvl => {
     tv.rsiSeries.createPriceLine({ price: lvl, color: "rgba(148,163,184,0.28)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" });
   });
@@ -1428,6 +1453,22 @@ function drawCharts(a) {
   tv.ema200Series.setData(toLine(ema200));
   tv.vwapSeries.setData(toLine(vwapSeries));
   tv.rsiSeries.setData(toLine(rsi));
+  tv.volumeSeries.setData(candles.map(c => ({
+    time: Math.floor(c.ts / 1000) + tzOffsetSec,
+    value: c.vol,
+    color: c.close >= c.open ? 'rgba(16, 185, 129, 0.4)' : 'rgba(239, 68, 68, 0.4)',
+  })));
+  if (tv.macdSeries && a.macd && a.macd.hist) {
+    tv.macdSeries.setData(candles.map((c, i) => {
+      const h = a.macd.hist[i];
+      if (h === null || !Number.isFinite(h)) return null;
+      return {
+        time: Math.floor(c.ts / 1000) + tzOffsetSec,
+        value: h,
+        color: h >= 0 ? 'rgba(16, 185, 129, 0.6)' : 'rgba(239, 68, 68, 0.6)',
+      };
+    }).filter(Boolean));
+  }
 
   tv.candleSeries.setMarkers(signals.map(s => ({
     time: Math.floor(s.ts / 1000) + tzOffsetSec,
@@ -1945,6 +1986,60 @@ window.addEventListener("DOMContentLoaded", () => {
     updateAutoLabel();
   }, 1000);
 });
+
+// Theme Toggle & Bar Close Countdown
+const savedTheme = localStorage.getItem("okx_theme") || "dark";
+if (savedTheme === "light") {
+  document.body.classList.add("light-theme");
+  $("themeBtn").textContent = "☀️ Light";
+}
+$("themeBtn").addEventListener("click", () => {
+  const isLight = document.body.classList.toggle("light-theme");
+  localStorage.setItem("okx_theme", isLight ? "light" : "dark");
+  $("themeBtn").textContent = isLight ? "☀️ Light" : "🌙 Dark";
+  updateChartTheme(isLight);
+});
+
+function updateChartTheme(isLight) {
+  if (!tv.chart || !tv.rsiChart) return;
+  const layout = {
+    background: { type: "solid", color: isLight ? "#ffffff" : "#0d131f" },
+    textColor: isLight ? "#475569" : "#94a3b8",
+  };
+  const grid = {
+    vertLines: { color: isLight ? "rgba(203, 213, 225, 0.5)" : "rgba(30, 41, 59, 0.55)" },
+    horzLines: { color: isLight ? "rgba(203, 213, 225, 0.5)" : "rgba(30, 41, 59, 0.55)" },
+  };
+  tv.chart.applyOptions({ layout, grid });
+  tv.rsiChart.applyOptions({ layout, grid });
+}
+
+function getTfMs(tf) {
+  if (tf === "5m") return 5 * 60 * 1000;
+  if (tf === "15m") return 15 * 60 * 1000;
+  if (tf === "30m") return 30 * 60 * 1000;
+  if (tf === "1H") return 60 * 60 * 1000;
+  if (tf === "4H") return 4 * 60 * 60 * 1000;
+  return 15 * 60 * 1000;
+}
+function fmtCountdown(ms) {
+  if (ms <= 0) return "00m 00s";
+  const totalSec = Math.floor(ms / 1000);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+}
+
+setInterval(() => {
+  if (!state.candles.length) return;
+  const lastC = state.candles[state.candles.length - 1];
+  const tfMs = getTfMs(state.tf);
+  const msLeft = Math.max(0, lastC.ts + tfMs - Date.now());
+  const el = $("priceSub");
+  if (el) {
+    el.textContent = `${state.tf} · ${state.isLive ? "Live" : "Demo"} · Close: ${fmtCountdown(msLeft)}`;
+  }
+}, 1000);
 </script>
 </body>
 </html>
