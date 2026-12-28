@@ -87,7 +87,7 @@
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 6px calc(14px + var(--safe-right)) 6px calc(14px + var(--safe-left));
+      padding: 6px calc(22px + var(--safe-right)) 6px calc(14px + var(--safe-left));
       background: rgba(7, 11, 18, 0.9);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
@@ -371,7 +371,7 @@
     .val-rows { display: flex; flex-direction: column; gap: 3px; }
     .val-row { display: flex; align-items: baseline; gap: 6px; }
     .val-tag { font-size: 10px; font-weight: 800; color: var(--muted); min-width: 24px; letter-spacing: 0.2px; }
-    .val-num { font-size: 13px; font-weight: 700; }
+    .val-num { font-size: clamp(11px, 0.85vw, 13px); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .val-note { font-size: 10.5px; color: var(--dim); }
     .copy-btn {
       background: transparent;
@@ -384,6 +384,7 @@
       cursor: pointer;
       flex-shrink: 0;
       align-self: center;
+      margin-left: auto;
     }
     .copy-btn:hover { color: var(--accent); border-color: var(--border-hi); background: var(--card); }
     .copy-btn:disabled { opacity: 0.35; cursor: default; }
@@ -409,7 +410,8 @@
     details.acc > summary::-webkit-details-marker { display: none; }
     details.acc > summary::after { content: "▾"; color: var(--muted); font-size: 12px; }
     details.acc[open] > summary::after { content: "▴"; }
-    .acc-body { padding: 0 14px 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .acc-body { padding: 0 14px 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .acc-body .field.wide { grid-column: 1 / -1; }
     .field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
     .field.row { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
     .field input, .field select { width: 100%; text-align: left; }
@@ -818,19 +820,11 @@
       <div class="conf-grid" id="mtfMatrixGrid"></div>
     </div>
 
-    <div class="panel" data-mob="chart">
-      <div class="panel-head">
-        <div class="panel-title">Konfluensi Tren & Momentum</div>
-        <div class="kpi-sub" id="rsiReadout" style="margin:0;">RSI(14): -</div>
-      </div>
-      <div class="conf-grid" id="confGrid"></div>
-    </div>
-
     <details class="acc" data-mob="settings" open>
       <summary>🧮 Kalkulator Modal / Leverage</summary>
       <div class="acc-body">
         <label class="field">
-          <span>Modal USDT (0=Univ)</span>
+          <span>Modal USDT</span>
           <input id="capitalInput" class="input" type="number" value="0" min="0" step="5" />
         </label>
         <label class="field">
@@ -838,15 +832,23 @@
           <input id="allocInput" class="input" type="number" value="50" min="5" max="100" step="5" />
         </label>
         <label class="field">
-          <span>Leverage</span>
+          <span>Lev</span>
           <input id="levInput" class="input" type="number" value="10" min="1" max="125" step="1" />
         </label>
-        <label class="field">
+        <label class="field wide">
           <span>Pair Custom</span>
           <input id="pairInput" class="input" value="BTC-USDT-SWAP" />
         </label>
       </div>
     </details>
+
+    <div class="panel" data-mob="chart">
+      <div class="panel-head">
+        <div class="panel-title">Konfluensi Tren & Momentum</div>
+        <div class="kpi-sub" id="rsiReadout" style="margin:0;">RSI(14): -</div>
+      </div>
+      <div class="conf-grid" id="confGrid"></div>
+    </div>
   </div>
 </main>
 
@@ -1936,8 +1938,8 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   const slPct = Math.abs(a.sl - a.avgE) / a.avgE * 100;
   $("tpVal").innerHTML = valRow("TP1", fmtPrice(a.tp1)) + valRow("TP2", fmtPrice(a.tp2));
   $("tpPctSub").textContent = `+${tp1Pct.toFixed(2)}% / +${tp2Pct.toFixed(2)}%`;
-  const slNote = (hasLocked && t.status === "TP 1 -> BEP") ? "(BEP)" : `(-${slPct.toFixed(2)}%)`;
-  $("slVal").innerHTML = valRow("SL", fmtPrice(a.sl), slNote);
+  const slPctText = (hasLocked && t.status === "TP 1 -> BEP") ? "BEP" : `-${slPct.toFixed(2)}%`;
+  $("slVal").innerHTML = valRow("SL", fmtPrice(a.sl));
 
   const avgTpPct = (tp1Pct + tp2Pct) / 2;
   const tpRoe = avgTpPct * levVal;
@@ -1946,10 +1948,10 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
     const notional = margin * levVal;
     const netUsd = notional * (avgTpPct / 100) - notional * 0.0007;
     $("posVal").textContent = `Margin $${margin.toFixed(2)} (${levVal}x)`;
-    $("slSub").textContent = `Est. TP Net: +$${netUsd.toFixed(2)} | BEP: ${fmtPrice(a.avgE)}`;
+    $("slSub").textContent = `Est. TP Net: +$${netUsd.toFixed(2)} | Auto BEP: ${fmtPrice(a.avgE)} | SL ${slPctText}`;
   } else {
     $("posVal").textContent = `Universal ${levVal}x (ROE +${tpRoe.toFixed(1)}%)`;
-    $("slSub").textContent = `Auto BEP: ${fmtPrice(a.avgE)}`;
+    $("slSub").textContent = `Auto BEP: ${fmtPrice(a.avgE)} | SL ${slPctText}`;
   }
 
   const atrPct = (a.lastATR / a.last.close) * 100;
