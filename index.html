@@ -483,7 +483,8 @@
       bottom: 0;
       left: 0;
       right: 0;
-      z-index: 60;
+      z-index: 9999;
+      pointer-events: auto;
       background: rgba(13, 19, 31, 0.96);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
@@ -527,15 +528,21 @@
       #autoBtn, #autoInterval, #refreshBtn, #installBtn, #settingsBtn { display: none; }
       .tf-btn { padding: 7px 13px; }
 
-      .app-shell { display: flex; flex-direction: column; gap: 10px; padding: 10px calc(10px + var(--safe-right)) calc(88px + var(--safe-bottom)) calc(10px + var(--safe-left)); }
+      .app-shell { display: flex; flex-direction: column; gap: 10px; padding: 10px calc(10px + var(--safe-right)) calc(76px + var(--safe-bottom)) calc(10px + var(--safe-left)); }
       .col-left, .col-center, .col-right { display: contents; }
       .mob-off { display: none !important; }
+
+      /* Hide the main price/signal summary cards while browsing Journal or Alert tabs */
+      body[data-mobview="journal"] #signalBanner,
+      body[data-mobview="journal"] .kpi-grid,
+      body[data-mobview="settings"] #signalBanner,
+      body[data-mobview="settings"] .kpi-grid { display: none !important; }
 
       .sidebar { height: auto; max-height: calc(100dvh - 210px); min-height: 380px; }
 
       .chart-section { flex: 0 0 auto; height: auto; }
-      .tv-chart-box { height: 300px; flex: 0 0 auto; }
-      .tv-rsi-box { height: 88px; }
+      .tv-chart-box { height: 260px; flex: 0 0 auto; }
+      .tv-rsi-box { height: 65px; }
       .bottom-section { flex: 0 0 auto; min-height: 62vh; }
       .bottom-panels { padding: 10px; }
 
@@ -552,7 +559,7 @@
       .seg-btn { min-height: 40px; }
       .table-cue { display: block; font-size: 11px; color: var(--dim); margin-bottom: 6px; }
 
-      .settings-modal { position: static; inset: auto; display: block; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0 0 calc(88px + var(--safe-bottom)); }
+      .settings-modal { position: static; inset: auto; display: block; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0 0 calc(76px + var(--safe-bottom)); }
       .settings-card { max-width: none; max-height: none; border-radius: var(--radius); box-shadow: none; }
       .settings-head { position: static; }
       #settingsCloseBtn { display: none; }
@@ -561,6 +568,14 @@
 
       .mobile-nav { display: grid; }
       .toast-stack { top: calc(12px + var(--safe-top)); right: 12px; left: 12px; width: auto; max-width: none; }
+    }
+
+    @media (min-width: 1024px) {
+      /* Keep the ⚙️ settings button clear of the right screen edge */
+      .topbar { padding-right: calc(34px + var(--safe-right)); }
+      /* Compact 1-row / 3-column calculator inputs in the right panel */
+      .col-right .acc-body { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .col-right .acc-body .input { padding: 7px 8px; font-size: 12.5px; }
     }
 
     @media (min-width: 1024px) and (max-width: 1279px) {
@@ -1938,7 +1953,7 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   const slPct = Math.abs(a.sl - a.avgE) / a.avgE * 100;
   $("tpVal").innerHTML = valRow("TP1", fmtPrice(a.tp1)) + valRow("TP2", fmtPrice(a.tp2));
   $("tpPctSub").textContent = `+${tp1Pct.toFixed(2)}% / +${tp2Pct.toFixed(2)}%`;
-  const slPctText = (hasLocked && t.status === "TP 1 -> BEP") ? "BEP" : `-${slPct.toFixed(2)}%`;
+  const slPctText = (hasLocked && t.status === "TP 1 -> BEP") ? "(BEP)" : `(-${slPct.toFixed(2)}%)`;
   $("slVal").innerHTML = valRow("SL", fmtPrice(a.sl));
 
   const avgTpPct = (tp1Pct + tp2Pct) / 2;
@@ -1948,10 +1963,10 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
     const notional = margin * levVal;
     const netUsd = notional * (avgTpPct / 100) - notional * 0.0007;
     $("posVal").textContent = `Margin $${margin.toFixed(2)} (${levVal}x)`;
-    $("slSub").textContent = `Est. TP Net: +$${netUsd.toFixed(2)} | Auto BEP: ${fmtPrice(a.avgE)} | SL ${slPctText}`;
+    $("slSub").textContent = `Est. TP Net: +$${netUsd.toFixed(2)} | Auto BEP: ${fmtPrice(a.avgE)} ${slPctText}`;
   } else {
     $("posVal").textContent = `Universal ${levVal}x (ROE +${tpRoe.toFixed(1)}%)`;
-    $("slSub").textContent = `Auto BEP: ${fmtPrice(a.avgE)} | SL ${slPctText}`;
+    $("slSub").textContent = `Auto BEP: ${fmtPrice(a.avgE)} ${slPctText}`;
   }
 
   const atrPct = (a.lastATR / a.last.close) * 100;
@@ -2326,17 +2341,26 @@ function resizeTVCharts() {
 
 // Mobile tab switching: shows only the active group (data-mob) so users don't scroll through everything.
 function switchMobileView(view) {
-  document.body.dataset.mobview = view;
+  const validViews = ["chart", "market", "journal", "settings"];
+  const target = validViews.includes(view) ? view : "chart";
+  document.body.dataset.mobview = target;
+  // Reset every mobile tab group, then reveal only the active one.
   document.querySelectorAll("[data-mob]").forEach(el => {
-    el.classList.toggle("mob-off", el.dataset.mob !== view);
+    el.classList.toggle("mob-off", el.dataset.mob !== target);
   });
-  document.querySelectorAll("#mobileNav .m-nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
-  if (view === "chart") resizeTVCharts();
-  window.scrollTo({ top: 0, behavior: "auto" });
+  document.querySelectorAll("#mobileNav .m-nav-btn").forEach(b => {
+    const on = b.dataset.view === target;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  if (target === "chart") resizeTVCharts();
+  window.scrollTo(0, 0);
 }
 $("mobileNav").addEventListener("click", (e) => {
+  const nav = e.currentTarget;
   const btn = e.target.closest(".m-nav-btn");
-  if (!btn) return;
+  if (!btn || !nav.contains(btn)) return;
+  e.preventDefault();
   switchMobileView(btn.dataset.view);
 });
 if (window.innerWidth <= 1023) switchMobileView("chart");
