@@ -550,10 +550,12 @@
       .seg-btn { min-height: 40px; }
       .table-cue { display: block; font-size: 11px; color: var(--dim); margin-bottom: 6px; }
 
-      .settings-modal { position: static; inset: auto; display: block; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0; }
+      .settings-modal { position: static; inset: auto; display: block; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0 0 calc(88px + var(--safe-bottom)); }
       .settings-card { max-width: none; max-height: none; border-radius: var(--radius); box-shadow: none; }
       .settings-head { position: static; }
       #settingsCloseBtn { display: none; }
+      /* Settings tab: the hidden columns leave an empty gap from the app-shell bottom padding */
+      body[data-mobview="settings"] .app-shell { padding-bottom: calc(12px + var(--safe-bottom)); }
 
       .mobile-nav { display: grid; }
       .toast-stack { top: calc(12px + var(--safe-top)); right: 12px; left: 12px; width: auto; max-width: none; }
