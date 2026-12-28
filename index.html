@@ -410,7 +410,7 @@
     details.acc > summary::-webkit-details-marker { display: none; }
     details.acc > summary::after { content: "▾"; color: var(--muted); font-size: 12px; }
     details.acc[open] > summary::after { content: "▴"; }
-    .acc-body { padding: 0 14px 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .acc-body { padding: 0 14px 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
     .acc-body .field.wide { grid-column: 1 / -1; }
     .field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
     .field.row { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
@@ -511,6 +511,7 @@
       gap: 3px;
       text-align: center;
       line-height: 1.15;
+      white-space: nowrap;
     }
     .m-nav-btn .ic { font-size: 17px; line-height: 1; }
     .m-nav-btn.active { background: var(--card-2); color: var(--accent); }
@@ -940,7 +941,7 @@
   <button type="button" class="m-nav-btn active" data-view="chart"><span class="ic">📊</span>Chart & Sinyal</button>
   <button type="button" class="m-nav-btn" data-view="market"><span class="ic">🪙</span>Market & Scan</button>
   <button type="button" class="m-nav-btn" data-view="journal"><span class="ic">📒</span>Jurnal & Riwayat</button>
-  <button type="button" class="m-nav-btn" data-view="settings"><span class="ic">⚙️</span>Alert & Pengaturan</button>
+  <button type="button" class="m-nav-btn" data-view="settings"><span class="ic">⚙️</span>Pengaturan</button>
 </nav>
 
 <div class="toast-stack" id="toastStack"></div>
