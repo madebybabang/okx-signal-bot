@@ -856,6 +856,35 @@
       </div>
     </div>
 
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Jurnal Sinyal Terrekam (Global Storage)</div>
+        <div class="chart-tools">
+          <span class="kpi-sub" id="journalCount" style="margin:0;">0 sinyal tersimpan</span>
+          <button type="button" id="exportCsvBtn" class="chart-tool-btn" aria-label="Export CSV">Export CSV</button>
+          <button type="button" id="clearJournalBtn" class="chart-tool-btn" aria-label="Clear Journal" style="color:var(--short)">Hapus</button>
+        </div>
+      </div>
+      <div class="table-cue">Geser tabel ke kanan untuk melihat status & detail TP/SL.</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Waktu (WIB)</th>
+              <th>Koin / TF</th>
+              <th>Arah / Skor</th>
+              <th>Harga</th>
+              <th>Avg Entry</th>
+              <th>TP 1 / TP 2</th>
+              <th>SL Wajib</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="journalTable"></tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="tip">
       <strong>Panduan Eksekusi:</strong> Pilih koin di daftar (atau pakai <strong>Scan Top 20</strong>) untuk memindai sinyal aktif langsung di browser. Gunakan <strong>Limit Order Split 50% / 50%</strong> dan geser SL ke <strong>BEP (Avg Entry)</strong> setelah <strong>TP 1 HIT</strong>.
     </div>
@@ -956,6 +985,15 @@ function triggerSignalAlert(pair, tf, dir, score, price, ts, reasonText = "") {
   const key = `${pair}|${tf}|${ts}`;
   if (state.alertedKeys.has(key)) return;
   state.alertedKeys.add(key);
+
+  recordJournalSignal({
+    pair, tf, dir, score, price,
+    avg: state.lastAnalysis ? state.lastAnalysis.avgE : price,
+    tp1: state.lastAnalysis ? state.lastAnalysis.tp1 : price * 1.02,
+    tp2: state.lastAnalysis ? state.lastAnalysis.tp2 : price * 1.04,
+    sl: state.lastAnalysis ? state.lastAnalysis.sl : price * 0.98,
+    ts,
+  });
 
   const tier = score >= 6 ? "A+" : score >= 4 ? "STRONG" : "";
   const title = `${dir}${tier ? " " + tier : ""} : ${pair} (${tf})`;
@@ -2289,6 +2327,93 @@ $("tgTokenInput")?.addEventListener("input", (e) => localStorage.setItem("okx_tg
 $("tgChatInput")?.addEventListener("input", (e) => localStorage.setItem("okx_tg_chat", e.target.value.trim()));
 $("minScoreInput")?.addEventListener("change", (e) => localStorage.setItem("okx_min_score", e.target.value));
 $("onlyFavsInput")?.addEventListener("change", (e) => localStorage.setItem("okx_only_favs", e.target.checked));
+
+// Persistent Signal Journal (Global Storage)
+function getSignalJournal() {
+  try {
+    return JSON.parse(localStorage.getItem("okx_signal_journal") || "[]");
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveSignalJournal(journal) {
+  try {
+    localStorage.setItem("okx_signal_journal", JSON.stringify(journal.slice(0, 200)));
+  } catch (_) {}
+}
+
+function recordJournalSignal(item) {
+  const journal = getSignalJournal();
+  const exists = journal.find(j => j.pair === item.pair && j.tf === item.tf && Math.abs(j.ts - item.ts) < 60000);
+  if (!exists) {
+    journal.unshift({ ...item, status: "OPEN" });
+    saveSignalJournal(journal);
+    renderJournalTable();
+  }
+}
+
+function renderJournalTable() {
+  const tbody = $("journalTable");
+  const countEl = $("journalCount");
+  if (!tbody) return;
+  const journal = getSignalJournal();
+  if (countEl) countEl.textContent = `${journal.length} sinyal tersimpan`;
+  
+  tbody.innerHTML = journal.length ? journal.map(j => {
+    const dt = new Date(j.ts).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    let statusBadge = `<span class="tag" style="background:var(--card-2);color:var(--muted)">OPEN</span>`;
+    if (j.status === "TP1 HIT") statusBadge = `<span class="tag" style="background:var(--long-bg);color:#6ee7b7">TP1 HIT</span>`;
+    else if (j.status === "TP2 HIT") statusBadge = `<span class="tag" style="background:var(--long-bg);color:#34d399">TP2 HIT</span>`;
+    else if (j.status === "SL HIT") statusBadge = `<span class="tag" style="background:var(--short-bg);color:#f87171">SL HIT</span>`;
+    return `<tr>
+      <td>${dt}</td>
+      <td><a href="#" class="journal-pair" data-pair="${j.pair}" style="color:var(--accent);text-decoration:none;font-weight:700;">${j.pair}</a> (${j.tf})</td>
+      <td><span class="tag ${j.dir}">${j.dir === "LONG" ? "▲ LONG" : "▼ SHORT"}</span> ${j.score}/7</td>
+      <td>${fmtPrice(j.price)}</td>
+      <td>${fmtPrice(j.avg)}</td>
+      <td class="c-long">${fmtPrice(j.tp1)} / ${fmtPrice(j.tp2)}</td>
+      <td class="c-short">${fmtPrice(j.sl)}</td>
+      <td>${statusBadge}</td>
+    </tr>`;
+  }).join("") : `<tr><td colspan="8" style="color:var(--muted);">Belum ada jurnal sinyal terrekam. Jalankan Scan Top 20 atau tunggu sinyal live.</td></tr>`;
+}
+
+$("exportCsvBtn")?.addEventListener("click", () => {
+  const journal = getSignalJournal();
+  if (!journal.length) { alert("Tidak ada data jurnal untuk diexport."); return; }
+  let csv = "Waktu,Pair,TF,Direction,Score,Price,AvgEntry,TP1,TP2,SL,Status\n";
+  journal.forEach(j => {
+    csv += `"${new Date(j.ts).toISOString()}","${j.pair}","${j.tf}","${j.dir}",${j.score},${j.price},${j.avg},${j.tp1},${j.tp2},${j.sl},"${j.status}"\n`;
+  });
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `okx_signal_journal_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+$("clearJournalBtn")?.addEventListener("click", () => {
+  if (confirm("Hapus seluruh jurnal sinyal terrekam?")) {
+    localStorage.removeItem("okx_signal_journal");
+    renderJournalTable();
+  }
+});
+
+$("journalTable")?.addEventListener("click", (e) => {
+  const link = e.target.closest(".journal-pair");
+  if (!link) return;
+  e.preventDefault();
+  const pair = link.dataset.pair;
+  if (pair) {
+    $("pairInput").value = pair;
+    updateChart();
+  }
+});
+
+renderJournalTable();
 </script>
 </body>
 </html>
