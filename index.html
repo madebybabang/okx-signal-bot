@@ -1667,6 +1667,24 @@ function ensureTVCharts() {
     ro.observe(priceEl);
     ro.observe(rsiEl);
   }
+
+  priceEl.addEventListener("mouseleave", () => {
+    if (state.lastAnalysis && state.lastAnalysis.candles.length > 0) {
+      const idx = state.lastAnalysis.candles.length - 1;
+      const c = state.lastAnalysis.candles[idx];
+      updateOhlcBar(Math.floor(c.ts / 1000), c.open, c.high, c.low, c.close, state.lastAnalysis.ema9[idx], state.lastAnalysis.ema21[idx], state.lastAnalysis.rsi[idx]);
+    }
+  });
+  priceEl.addEventListener("touchend", () => {
+    setTimeout(() => {
+      if (state.lastAnalysis && state.lastAnalysis.candles.length > 0) {
+        const idx = state.lastAnalysis.candles.length - 1;
+        const c = state.lastAnalysis.candles[idx];
+        updateOhlcBar(Math.floor(c.ts / 1000), c.open, c.high, c.low, c.close, state.lastAnalysis.ema9[idx], state.lastAnalysis.ema21[idx], state.lastAnalysis.rsi[idx]);
+      }
+    }, 150);
+  });
+
   return true;
 }
 
@@ -2017,6 +2035,7 @@ function connectCandleWS() {
       }, 20000);
     };
 
+    let lastWsRender = 0;
     ws.onmessage = (evt) => {
       if (evt.data === "pong") return;
       try {
@@ -2032,13 +2051,19 @@ function connectCandleWS() {
           vol: Number(r[5] || 0),
         };
         const last = state.candles[state.candles.length - 1];
+        let isNewBar = false;
         if (bar.ts === last.ts) {
           state.candles[state.candles.length - 1] = bar;
         } else if (bar.ts > last.ts) {
           state.candles.push(bar);
           if (state.candles.length > 300) state.candles.shift();
+          isNewBar = true;
         }
-        renderWorkspace(state.pair, state.tf, state.candles, true);
+        const now = Date.now();
+        if (isNewBar || now - lastWsRender > 300) {
+          lastWsRender = now;
+          renderWorkspace(state.pair, state.tf, state.candles, true);
+        }
       } catch (_) {}
     };
 
