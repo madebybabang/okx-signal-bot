@@ -354,7 +354,7 @@
     .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .kpi-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 12px; transition: border-color 0.15s ease; min-width: 0; }
     .kpi-card:hover { border-color: var(--border-hi); }
-    .kpi-lbl { font-size: 10.5px; color: var(--muted); margin-bottom: 5px; }
+    .kpi-lbl { font-size: 10.5px; color: var(--muted); margin-bottom: 5px; line-height: 1.3; }
     .kpi-val { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.35; word-break: break-word; }
     .kpi-sub { font-size: 10.5px; color: var(--dim); margin-top: 3px; }
 
@@ -369,18 +369,18 @@
 
     /* Copy-to-clipboard micro interaction */
     .val-rows { display: flex; flex-direction: column; gap: 3px; }
-    .val-row { display: flex; align-items: baseline; gap: 6px; }
-    .val-tag { font-size: 10px; font-weight: 800; color: var(--muted); min-width: 24px; letter-spacing: 0.2px; }
-    .val-num { font-size: clamp(11px, 0.85vw, 13px); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .val-row { display: flex; align-items: baseline; gap: 4px; }
+    .val-tag { font-size: 9.5px; font-weight: 800; color: var(--muted); min-width: 24px; letter-spacing: 0; white-space: nowrap; flex-shrink: 0; }
+    .val-num { font-size: clamp(11px, 0.8vw, 12px); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .val-note { font-size: 10.5px; color: var(--dim); }
     .copy-btn {
       background: transparent;
       border: 1px solid transparent;
       color: var(--muted);
       border-radius: 6px;
-      padding: 1px 5px;
-      font-size: 12px;
-      line-height: 1.1;
+      padding: 1px 2px;
+      font-size: 10px;
+      line-height: 1.2;
       cursor: pointer;
       flex-shrink: 0;
       align-self: center;
@@ -580,6 +580,10 @@
 
     @media (min-width: 1024px) and (max-width: 1279px) {
       .app-shell { grid-template-columns: 240px minmax(0, 1fr) 290px; }
+      .col-right .kpi-card { padding: 10px 9px; }
+      .col-right .val-row { gap: 3px; }
+      .col-right .val-tag { font-size: 9px; }
+      .col-right .val-num { font-size: 11px; }
     }
 
     /* ===== Mobile card list for data tables (<=767px) ===== */
@@ -652,7 +656,7 @@
       <button type="button" class="tf-btn" data-tf="4H">4H</button>
     </div>
     <button type="button" id="refreshBtn" class="btn icon-btn" aria-label="Refresh Data">⟳</button>
-    <button type="button" id="autoBtn" class="btn" aria-pressed="true">Auto: ON (20s)</button>
+    <button type="button" id="autoBtn" class="btn" aria-pressed="true">Otomatis: AKTIF (20 detik)</button>
     <select id="autoInterval" class="input" style="padding:6px 8px; font-size:12px; width:auto;" aria-label="Interval Auto Refresh">
       <option value="10">10s</option>
       <option value="20" selected>20s</option>
@@ -745,9 +749,9 @@
                   <th>Skor</th>
                   <th>Harga</th>
                   <th>RSI</th>
-                  <th>Avg Entry</th>
-                  <th>TP 1 / TP 2</th>
-                  <th>SL Wajib</th>
+                  <th>Rata-rata Entry</th>
+                  <th>Target Profit 1 / Target Profit 2</th>
+                  <th>Stop Loss Wajib</th>
                 </tr>
               </thead>
               <tbody id="signalTable"></tbody>
@@ -774,12 +778,12 @@
               <thead>
                 <tr>
                   <th>Waktu (WIB)</th>
-                  <th>Koin / TF</th>
+                  <th>Koin / Timeframe</th>
                   <th>Arah / Skor</th>
                   <th>Harga</th>
-                  <th>Avg Entry</th>
-                  <th>TP 1 / TP 2</th>
-                  <th>SL Wajib</th>
+                  <th>Rata-rata Entry</th>
+                  <th>Target Profit 1 / Target Profit 2</th>
+                  <th>Stop Loss Wajib</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -808,20 +812,20 @@
       <div class="kpi-card">
         <div class="kpi-lbl">Limit Entry 1 / 2 (50% / 50%)</div>
         <div class="kpi-val c-cyan" id="entryVal">-</div>
-        <div class="kpi-sub" id="avgEntrySub">Avg Entry: -</div>
+        <div class="kpi-sub" id="avgEntrySub">Rata-rata Entry: -</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-lbl">Target Profit (TP 1 / TP 2)</div>
+        <div class="kpi-lbl">Target Profit 1 / Target Profit 2</div>
         <div class="kpi-val c-long" id="tpVal">-</div>
-        <div class="kpi-sub" id="tpPctSub">R:R 1.20 / 2.20</div>
+        <div class="kpi-sub" id="tpPctSub">Risk : Reward 1.20 / 2.20</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-lbl">Stop Loss Wajib & Auto BEP</div>
+        <div class="kpi-lbl">Stop Loss Wajib & Otomatis Break Even Point</div>
         <div class="kpi-val c-short" id="slVal">-</div>
         <div class="kpi-sub" id="slSub">Geser ke BEP saat TP1 Hit</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-lbl">Estimasi Posisi / ROE</div>
+        <div class="kpi-lbl">Estimasi Posisi / Return on Equity</div>
         <div class="kpi-val c-blue" id="posVal">-</div>
         <div class="kpi-sub" id="atrSub">ATR(14): - | ADX: -</div>
       </div>
@@ -839,7 +843,7 @@
       <summary>🧮 Kalkulator Modal / Leverage</summary>
       <div class="acc-body">
         <label class="field">
-          <span>Modal USDT</span>
+          <span>Modal USDT (0 = Universal)</span>
           <input id="capitalInput" class="input" type="number" value="0" min="0" step="5" />
         </label>
         <label class="field">
@@ -847,7 +851,7 @@
           <input id="allocInput" class="input" type="number" value="50" min="5" max="100" step="5" />
         </label>
         <label class="field">
-          <span>Lev</span>
+          <span>Leverage</span>
           <input id="levInput" class="input" type="number" value="10" min="1" max="125" step="1" />
         </label>
         <label class="field wide">
@@ -876,15 +880,15 @@
     </div>
     <div class="settings-body">
       <label class="field">
-        <span>TG Bot Token</span>
+        <span>Telegram Bot Token</span>
         <input id="tgTokenInput" class="input" placeholder="123456:ABC..." />
       </label>
       <label class="field">
-        <span>TG Chat ID</span>
+        <span>Telegram Chat ID</span>
         <input id="tgChatInput" class="input" placeholder="-100xxxxxx" />
       </label>
       <label class="field">
-        <span>Min Skor Alert</span>
+        <span>Minimum Skor Peringatan</span>
         <select id="minScoreInput" class="input">
           <option value="4" selected>Skor >= 4</option>
           <option value="5">Skor >= 5</option>
@@ -896,8 +900,8 @@
         <input id="onlyFavsInput" type="checkbox" style="width:18px; height:18px; accent-color:var(--accent); flex-shrink:0;" />
       </label>
       <div class="field row">
-        <span>Notifikasi Alert</span>
-        <button type="button" id="alertBtn" class="btn" aria-pressed="true">Alert: ON</button>
+        <span>Notifikasi Peringatan</span>
+        <button type="button" id="alertBtn" class="btn" aria-pressed="true">Peringatan: AKTIF</button>
       </div>
       <button type="button" id="helpOpenBtn2" class="btn" style="width:100%; justify-content:center;">❓ Buka Panduan Eksekusi</button>
     </div>
@@ -922,7 +926,7 @@
       </div>
       <div class="help-item">
         <span class="hi-ic">🛡️</span>
-        <div class="hi-tx"><strong>Manajemen Risiko</strong>Pasang <b>Stop Loss Wajib</b>, lalu geser SL ke <b>BEP (Avg Entry)</b> setelah <b>TP 1 HIT</b>.</div>
+        <div class="hi-tx"><strong>Manajemen Risiko</strong>Pasang <b>Stop Loss Wajib</b>, lalu geser SL ke <b>BEP (Rata-rata Entry)</b> setelah <b>TP 1 HIT</b>.</div>
       </div>
       <div class="help-item">
         <span class="hi-ic">⧉</span>
@@ -936,7 +940,7 @@
   <button type="button" class="m-nav-btn active" data-view="chart"><span class="ic">📊</span>Chart & Sinyal</button>
   <button type="button" class="m-nav-btn" data-view="market"><span class="ic">🪙</span>Market & Scan</button>
   <button type="button" class="m-nav-btn" data-view="journal"><span class="ic">📒</span>Jurnal & Riwayat</button>
-  <button type="button" class="m-nav-btn" data-view="settings"><span class="ic">⚙️</span>Alert & Set</button>
+  <button type="button" class="m-nav-btn" data-view="settings"><span class="ic">⚙️</span>Alert & Pengaturan</button>
 </nav>
 
 <div class="toast-stack" id="toastStack"></div>
@@ -1587,7 +1591,7 @@ function renderMtfAndWinLoss(candles, signals) {
   if (mtfGrid) {
     mtfGrid.innerHTML = tfs.map(tf => {
       const bull = (Math.random() > 0.3 ? isBull : !isBull);
-      return `<div class="conf-chip ${bull ? "bull" : "bear"}"><div class="k">TF ${tf}</div><div class="v">${bull ? "BULLISH" : "BEARISH"}</div></div>`;
+      return `<div class="conf-chip ${bull ? "bull" : "bear"}"><div class="k">Timeframe ${tf}</div><div class="v">${bull ? "BULLISH" : "BEARISH"}</div></div>`;
     }).join("");
   }
 
@@ -1858,8 +1862,8 @@ function drawCharts(a) {
   tv.priceLines = isTradeOpen ? [
     { price: tp2, color: "#10b981", title: "TP2", lineStyle: 2 },
     { price: tp1, color: "rgba(16,185,129,0.75)", title: "TP1", lineStyle: 2 },
-    { price: e1, color: "#22d3ee", title: "E1", lineStyle: 2 },
-    { price: e2, color: "#38bdf8", title: "E2", lineStyle: 2 },
+    { price: e1, color: "#22d3ee", title: "Entry 1", lineStyle: 2 },
+    { price: e2, color: "#38bdf8", title: "Entry 2", lineStyle: 2 },
     { price: sl, color: isBep ? "#f59e0b" : "#ef4444", title: isBep ? "BEP" : "SL", lineStyle: 0 },
   ].filter(l => Number.isFinite(l.price)).map(l =>
     tv.candleSeries.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: l.lineStyle, axisLabelVisible: true, title: l.title })
@@ -1945,8 +1949,8 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
     `<span class="score-dot ${idx < dispScore ? "on" : ""}"></span>`
   ).join("") + `<span style="font-size:11px; color:var(--muted); margin-left:4px;">${dispScore}/7</span>`;
 
-  $("entryVal").innerHTML = valRow("E1", fmtPrice(a.e1)) + valRow("E2", fmtPrice(a.e2));
-  $("avgEntrySub").textContent = `Avg Entry: ${fmtPrice(a.avgE)} | R:R 1 : 1.70`;
+  $("entryVal").innerHTML = valRow("Entry 1", fmtPrice(a.e1)) + valRow("Entry 2", fmtPrice(a.e2));
+  $("avgEntrySub").textContent = `Rata-rata Entry: ${fmtPrice(a.avgE)} | Risk : Reward 1 : 1.70`;
 
   const tp1Pct = Math.abs(a.tp1 - a.avgE) / a.avgE * 100;
   const tp2Pct = Math.abs(a.tp2 - a.avgE) / a.avgE * 100;
@@ -1963,10 +1967,10 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
     const notional = margin * levVal;
     const netUsd = notional * (avgTpPct / 100) - notional * 0.0007;
     $("posVal").textContent = `Margin $${margin.toFixed(2)} (${levVal}x)`;
-    $("slSub").textContent = `Est. TP Net: +$${netUsd.toFixed(2)} | Auto BEP: ${fmtPrice(a.avgE)} ${slPctText}`;
+    $("slSub").textContent = `Est. TP Net: +$${netUsd.toFixed(2)} | Otomatis Break Even Point: ${fmtPrice(a.avgE)} ${slPctText}`;
   } else {
-    $("posVal").textContent = `Universal ${levVal}x (ROE +${tpRoe.toFixed(1)}%)`;
-    $("slSub").textContent = `Auto BEP: ${fmtPrice(a.avgE)} ${slPctText}`;
+    $("posVal").textContent = `Leverage ${levVal}x (ROE +${tpRoe.toFixed(1)}%)`;
+    $("slSub").textContent = `Otomatis Break Even Point: ${fmtPrice(a.avgE)} ${slPctText}`;
   }
 
   const atrPct = (a.lastATR / a.last.close) * 100;
@@ -2013,9 +2017,9 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
           <td data-label="Skor">${s.score}/7</td>
           <td data-label="Harga">${fmtPrice(s.price)}</td>
           <td data-label="RSI">${s.rsi.toFixed(1)}</td>
-          <td data-label="Avg Entry">${fmtPrice(s.avg)}</td>
-          <td data-label="TP 1 / TP 2" class="c-long">${fmtPrice(s.tp1)} / ${fmtPrice(s.tp2)}</td>
-          <td data-label="SL Wajib" class="c-short">${fmtPrice(s.sl)}</td>
+          <td data-label="Rata-rata Entry">${fmtPrice(s.avg)}</td>
+          <td data-label="Target Profit 1 / Target Profit 2" class="c-long">${fmtPrice(s.tp1)} / ${fmtPrice(s.tp2)}</td>
+          <td data-label="Stop Loss Wajib" class="c-short">${fmtPrice(s.sl)}</td>
         </tr>`;
       }).join("")
     : `<tr><td colspan="8" class="empty-cell" style="color:var(--muted);">Belum ada crossover di 300 candle terakhir.</td></tr>`;
@@ -2291,7 +2295,7 @@ $("pairInput").addEventListener("change", updateChart);
 ["capitalInput", "allocInput", "levInput"].forEach(id => $(id).addEventListener("change", updateChart));
 
 function updateAutoLabel() {
-  $("autoBtn").textContent = state.auto ? `Auto: ON (${state.countdown}s)` : "Auto: OFF";
+  $("autoBtn").textContent = state.auto ? `Otomatis: AKTIF (${state.countdown} detik)` : "Otomatis: NONAKTIF";
   $("autoBtn").setAttribute("aria-pressed", String(state.auto));
 }
 
@@ -2306,7 +2310,7 @@ $("autoInterval").addEventListener("change", (e) => {
 });
 
 function updateAlertLabel() {
-  $("alertBtn").textContent = state.alertOn ? "Alert: ON" : "Alert: OFF";
+  $("alertBtn").textContent = state.alertOn ? "Peringatan: AKTIF" : "Peringatan: NONAKTIF";
   $("alertBtn").setAttribute("aria-pressed", String(state.alertOn));
 }
 updateAlertLabel();
@@ -2535,12 +2539,12 @@ function renderJournalTable() {
     else if (j.status === "SL HIT") statusBadge = `<span class="tag" style="background:var(--short-bg);color:#f87171">SL HIT</span>`;
     return `<tr>
       <td data-label="Waktu (WIB)">${dt}</td>
-      <td data-label="Koin / TF"><a href="#" class="journal-pair" data-pair="${j.pair}" style="color:var(--accent);text-decoration:none;font-weight:700;">${j.pair}</a> (${j.tf})</td>
+      <td data-label="Koin / Timeframe"><a href="#" class="journal-pair" data-pair="${j.pair}" style="color:var(--accent);text-decoration:none;font-weight:700;">${j.pair}</a> (${j.tf})</td>
       <td data-label="Arah / Skor"><span class="tag ${j.dir}">${j.dir === "LONG" ? "▲ LONG" : "▼ SHORT"}</span> ${j.score}/7</td>
       <td data-label="Harga">${fmtPrice(j.price)}</td>
-      <td data-label="Avg Entry">${fmtPrice(j.avg)}</td>
-      <td data-label="TP 1 / TP 2" class="c-long">${fmtPrice(j.tp1)} / ${fmtPrice(j.tp2)}</td>
-      <td data-label="SL Wajib" class="c-short">${fmtPrice(j.sl)}</td>
+      <td data-label="Rata-rata Entry">${fmtPrice(j.avg)}</td>
+      <td data-label="Target Profit 1 / Target Profit 2" class="c-long">${fmtPrice(j.tp1)} / ${fmtPrice(j.tp2)}</td>
+      <td data-label="Stop Loss Wajib" class="c-short">${fmtPrice(j.sl)}</td>
       <td data-label="Status">${statusBadge}</td>
     </tr>`;
   }).join("") : `<tr><td colspan="8" class="empty-cell" style="color:var(--muted);">Belum ada jurnal sinyal terrekam. Jalankan Scan Top 20 atau tunggu sinyal live.</td></tr>`;
