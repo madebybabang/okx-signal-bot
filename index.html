@@ -1773,8 +1773,26 @@ function drawCharts(a) {
   updateOhlcBar(Math.floor(lc.ts / 1000), lc.open, lc.high, lc.low, lc.close, ema9[lastIdx], ema21[lastIdx], rsi[lastIdx]);
 }
 
+function updateSignalJournalStatuses(a) {
+  if (!a || !a.trade) return;
+  const journal = getSignalJournal();
+  let updated = false;
+  journal.forEach(j => {
+    if (j.pair === state.pair && j.status === "OPEN") {
+      if (a.trade.status === "TP 2 HIT") { j.status = "TP2 HIT"; updated = true; }
+      else if (a.trade.status === "TP 1 -> BEP") { j.status = "TP1 HIT"; updated = true; }
+      else if (a.trade.status === "KENA SL" || a.trade.status === "BEP EXIT") { j.status = "SL HIT"; updated = true; }
+    }
+  });
+  if (updated) {
+    saveSignalJournal(journal);
+    renderJournalTable();
+  }
+}
+
 function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandles, htfBar = state.htfBar) {
   const a = analyzeCandles(candles, htfCandles, htfBar);
+  updateSignalJournalStatuses(a);
   const capUsdt = Math.max(0, Number($("capitalInput").value) || 0);
   const allocPct = Math.min(100, Math.max(5, Number($("allocInput").value) || 50));
   const levVal = pair.endsWith("-SWAP") ? Math.max(1, Number($("levInput").value) || 10) : 1;

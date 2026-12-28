@@ -453,16 +453,25 @@ def calc_macd(values: list[float], fast: int = 12, slow: int = 26, signal: int =
 
 
 def calc_vwap(candles: list[dict], lookback: int = 50) -> float:
-    """Calculates approximate rolling VWAP over lookback candles."""
-    window = candles[-lookback:] if len(candles) >= lookback else candles
+    """Calculates UTC daily session VWAP matching TradingView / index.html."""
+    if not candles:
+        return 0.0
     cum_pv = 0.0
     cum_vol = 0.0
-    for c in window:
+    last_day = -1
+    last_val = candles[-1]["close"]
+    for c in candles:
+        day = int(c["ts"] // 86400000)
+        if day != last_day:
+            last_day = day
+            cum_pv = 0.0
+            cum_vol = 0.0
         hlc3 = (c["high"] + c["low"] + c["close"]) / 3.0
         vol = max(c["vol"], 0.00001)
         cum_pv += hlc3 * vol
         cum_vol += vol
-    return cum_pv / cum_vol if cum_vol > 0 else window[-1]["close"]
+        last_val = cum_pv / cum_vol if cum_vol > 0 else c["close"]
+    return last_val
 
 
 def fmt_price(p: float) -> str:
@@ -1190,7 +1199,7 @@ def run_backtest(
                 print(f"[SKIP] {inst_id}: candle tidak cukup ({len(candles)})")
                 continue
 
-            htf_candles = fetch_candles_history(inst_id, bar=htf_bar, total_limit=max(300, total_candles // 2)) if use_mtf_filter else []
+            htf_candles = fetch_candles_history(inst_id, bar=htf_bar, total_limit=max(300, total_candles)) if use_mtf_filter else []
             htf_closes = [c["close"] for c in htf_candles]
             htf_ema200 = calc_ema(htf_closes, 200) if htf_candles else []
 
