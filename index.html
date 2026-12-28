@@ -55,6 +55,7 @@
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body { min-height: 100dvh; margin: 0; }
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     body {
       background: var(--bg);
       color: var(--text);
@@ -64,7 +65,7 @@
       overflow-x: hidden;
       overscroll-behavior-y: none;
     }
-    button, a[href], select {
+    button, a[href], select, label, input[type="checkbox"], summary {
       cursor: pointer;
       font-family: inherit;
       touch-action: manipulation;
@@ -538,6 +539,7 @@
 
     @media (max-width: 780px) {
       header {
+        position: static;
         padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left));
         gap: 8px;
       }
@@ -555,7 +557,7 @@
       #autoInterval { min-height: 44px; width: 100%; padding: 6px; font-size: 11.5px; }
       #installBtn { grid-column: 1 / -1; }
       .seg-btn { min-height: 40px; }
-      .input { min-height: 44px; }
+      .input { min-height: 44px; font-size: 16px; }
       .table-cue { display: block; font-size: 11px; color: var(--dim); margin-bottom: 6px; }
 
       .app-shell {
@@ -579,7 +581,7 @@
         padding: 10px;
       }
       .field { flex-direction: column; align-items: stretch; gap: 4px; font-size: 10.5px; }
-      .field input, .field select { width: 100% !important; text-align: left; padding: 8px 10px; font-size: 13px; }
+      .field input, .field select { width: 100% !important; text-align: left; padding: 8px 10px; font-size: 16px; }
       .field input[type="number"] { text-align: center; }
 
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -598,8 +600,9 @@
       .conf-grid::-webkit-scrollbar { display: none; }
       .conf-chip { flex: 0 0 auto; min-width: 82px; padding: 7px 8px; }
 
-      .tv-chart-box { height: 280px; }
-      .tv-rsi-box { height: 95px; }
+      .tv-chart-box { height: 300px; }
+      .tv-rsi-box { height: 88px; }
+      .chart-tools { width: 100%; }
       .chart-tool-btn { min-height: 44px; min-width: 44px; padding: 8px 12px; }
       .toast-stack { top: calc(12px + var(--safe-top)); right: 12px; left: 12px; width: auto; max-width: none; }
     }
@@ -933,7 +936,6 @@ const state = {
 $("pairInput").value = state.pair;
 $("marketFilter").value = state.market;
 
-// PWA Service Worker & Install Prompt
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
@@ -1625,16 +1627,12 @@ function ensureTVCharts() {
     tv.syncing = true;
     tv.rsiChart.timeScale().setVisibleLogicalRange(range);
     tv.syncing = false;
-    const lastIdx = state.lastAnalysis ? state.lastAnalysis.candles.length - 1 : 0;
-    tv.userScrolling = range.to < lastIdx - 4;
   });
   tv.rsiChart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
     if (tv.syncing || !range) return;
     tv.syncing = true;
     tv.chart.timeScale().setVisibleLogicalRange(range);
     tv.syncing = false;
-    const lastIdx = state.lastAnalysis ? state.lastAnalysis.candles.length - 1 : 0;
-    tv.userScrolling = range.to < lastIdx - 4;
   });
 
   tv.chart.subscribeCrosshairMove((param) => {
@@ -1667,6 +1665,15 @@ function ensureTVCharts() {
     ro.observe(priceEl);
     ro.observe(rsiEl);
   }
+
+  // Auto-follow stops the moment the user pans or zooms, and only resumes via the Auto / Live button.
+  const markUserScroll = () => { tv.userScrolling = true; };
+  priceEl.addEventListener("wheel", markUserScroll, { passive: true });
+  priceEl.addEventListener("touchmove", markUserScroll, { passive: true });
+  let dragActive = false;
+  priceEl.addEventListener("mousedown", () => { dragActive = true; });
+  window.addEventListener("mouseup", () => { dragActive = false; });
+  priceEl.addEventListener("mousemove", () => { if (dragActive) tv.userScrolling = true; });
 
   priceEl.addEventListener("mouseleave", () => {
     if (state.lastAnalysis && state.lastAnalysis.candles.length > 0) {
@@ -2140,7 +2147,6 @@ function connectTickerWS() {
   } catch (_) {}
 }
 
-// Event Listeners
 $("coinList").addEventListener("click", (e) => {
   const item = e.target.closest(".coin-item");
   if (!item) return;
@@ -2250,12 +2256,12 @@ window.addEventListener("resize", () => {
   if (state.lastAnalysis) drawCharts(state.lastAnalysis);
 });
 
-// Chart zoom and Auto/Live reset controls
 function zoomTVChart(factor) {
   if (!tv.chart) return;
   const ts = tv.chart.timeScale();
   const range = ts.getVisibleLogicalRange();
   if (!range) return;
+  tv.userScrolling = true;
   const span = Math.max(20, range.to - range.from);
   const newSpan = Math.min(320, Math.max(20, span * factor));
   ts.setVisibleLogicalRange({ from: range.to - newSpan, to: range.to });
@@ -2264,6 +2270,7 @@ $("zoomInBtn").addEventListener("click", () => zoomTVChart(0.78));
 $("zoomOutBtn").addEventListener("click", () => zoomTVChart(1.28));
 $("resetChartBtn").addEventListener("click", () => {
   if (!tv.chart || !state.lastAnalysis) return;
+  tv.userScrolling = false;
   tv.chart.priceScale("right").applyOptions({ autoScale: true });
   const len = state.lastAnalysis.candles.length;
   tv.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - 110), to: len + 4 });
@@ -2301,7 +2308,6 @@ window.addEventListener("DOMContentLoaded", () => {
   }, 1000);
 });
 
-// Theme Toggle & Bar Close Countdown
 const savedTheme = localStorage.getItem("okx_theme") || "dark";
 if (savedTheme === "light") {
   document.body.classList.add("light-theme");
@@ -2371,7 +2377,6 @@ $("tgChatInput")?.addEventListener("input", (e) => localStorage.setItem("okx_tg_
 $("minScoreInput")?.addEventListener("change", (e) => localStorage.setItem("okx_min_score", e.target.value));
 $("onlyFavsInput")?.addEventListener("change", (e) => localStorage.setItem("okx_only_favs", e.target.checked));
 
-// Persistent Signal Journal (Global Storage)
 function getSignalJournal() {
   try {
     return JSON.parse(localStorage.getItem("okx_signal_journal") || "[]");
