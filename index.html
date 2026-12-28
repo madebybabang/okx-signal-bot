@@ -54,15 +54,17 @@
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body { min-height: 100dvh; margin: 0; }
-    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    html { height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     body {
+      min-height: 100dvh;
+      height: 100dvh;
+      margin: 0;
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
       display: flex;
       flex-direction: column;
-      overflow-x: hidden;
+      overflow: hidden;
       overscroll-behavior-y: none;
     }
     button, a[href], select, label, input[type="checkbox"], summary {
@@ -78,33 +80,46 @@
       *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     }
 
-    /* Header */
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      background: rgba(7, 11, 18, 0.86);
+    /* ===== Top Bar ===== */
+    .topbar {
+      flex: 0 0 auto;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px calc(14px + var(--safe-right)) 6px calc(14px + var(--safe-left));
+      background: rgba(7, 11, 18, 0.9);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border);
-      padding: calc(10px + var(--safe-top)) calc(16px + var(--safe-right)) 10px calc(16px + var(--safe-left));
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 30;
     }
-    body.light-theme header {
-      background: rgba(255, 255, 255, 0.88);
-    }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand img { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; }
-    .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; margin: 0; }
-    .brand-sub { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    body.light-theme .topbar { background: rgba(255, 255, 255, 0.9); }
+    .brand { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
+    .brand img { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; }
+    .brand-text { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+    .brand-title { font-size: 13.5px; font-weight: 800; letter-spacing: -0.2px; margin: 0; white-space: nowrap; }
+    .brand-sub { font-size: 10.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--long); display: inline-block; flex-shrink: 0; }
     .dot.offline { background: var(--wait); }
 
-    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .topbar-pair {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      padding-left: 12px;
+      border-left: 1px solid var(--border);
+    }
+    .pair-title { font-size: 15px; font-weight: 800; letter-spacing: -0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dir-pill { padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: 0.4px; white-space: nowrap; }
+    .dir-pill.LONG { background: var(--long-bg); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.55); }
+    .dir-pill.SHORT { background: var(--short-bg); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.55); }
+    .dir-pill.WAIT { background: var(--wait-bg); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.55); }
+
+    .header-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
     .tf-pills {
       display: inline-flex;
       background: var(--card);
@@ -137,45 +152,43 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      white-space: nowrap;
       transition: 0.15s border-color, 0.15s background;
     }
     button.btn:hover { border-color: var(--border-hi); background: var(--card-2); }
     button.btn.primary { background: var(--accent); color: #041019; border: none; }
     button.btn.install { background: var(--long); color: #041019; border: none; }
+    button.icon-btn { padding: 6px 9px; }
     .hidden { display: none !important; }
 
-    /* Main App Shell */
+    /* ===== App Shell: 3 column terminal ===== */
     .app-shell {
-      flex: 1;
-      max-width: 1440px;
+      flex: 1 1 auto;
+      min-height: 0;
       width: 100%;
+      max-width: 1920px;
       margin: 0 auto;
-      padding: 14px 16px calc(24px + var(--safe-bottom));
+      padding: 12px calc(14px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(14px + var(--safe-left));
       display: grid;
-      grid-template-columns: 330px 1fr;
-      gap: 16px;
-      align-items: start;
+      grid-template-columns: 280px minmax(0, 1fr) 320px;
+      gap: 12px;
+      align-items: stretch;
     }
+    .col-left, .col-center, .col-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+    .col-right { overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
 
-    /* Sidebar Scanner */
+    /* ===== Sidebar Watchlist ===== */
     .sidebar {
       background: var(--bg-elev);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       display: flex;
       flex-direction: column;
-      height: calc(100dvh - 90px);
-      position: sticky;
-      top: 72px;
+      height: 100%;
+      min-height: 0;
       overflow: hidden;
     }
-    .sidebar-head {
-      padding: 12px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
+    .sidebar-head { padding: 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
     .search-row { display: flex; gap: 6px; }
     .input {
       background: var(--card);
@@ -199,25 +212,10 @@
       border-radius: 9px;
       border: 1px solid var(--border);
     }
-    .seg-btn {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      font-size: 11px;
-      font-weight: 600;
-      padding: 5px 4px;
-      border-radius: 6px;
-      cursor: pointer;
-    }
+    .seg-btn { background: transparent; border: none; color: var(--muted); font-size: 11px; font-weight: 600; padding: 5px 4px; border-radius: 6px; cursor: pointer; }
     .seg-btn.active { background: var(--card-2); color: var(--text); }
 
-    .scan-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-      color: var(--muted);
-    }
+    .scan-bar { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); gap: 8px; }
 
     .coin-list {
       flex: 1;
@@ -229,20 +227,8 @@
       flex-direction: column;
       gap: 4px;
     }
-    .coin-vol-track {
-      height: 3px;
-      width: 100%;
-      background: rgba(148, 163, 184, 0.12);
-      border-radius: 999px;
-      overflow: hidden;
-      margin-top: 4px;
-      grid-column: 1 / -1;
-    }
-    .coin-vol-fill {
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, rgba(34, 211, 238, 0.45), rgba(52, 211, 153, 0.7));
-    }
+    .coin-vol-track { height: 3px; width: 100%; background: rgba(148, 163, 184, 0.12); border-radius: 999px; overflow: hidden; margin-top: 4px; grid-column: 1 / -1; }
+    .coin-vol-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, rgba(34, 211, 238, 0.45), rgba(52, 211, 153, 0.7)); }
     .coin-item {
       width: 100%;
       background: transparent;
@@ -267,148 +253,28 @@
     .coin-chg { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
     .pos { color: var(--long); }
     .neg { color: var(--short); }
-    .tag {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 5px;
-      background: var(--card-2);
-      color: var(--text);
-      letter-spacing: 0.2px;
-    }
+    .tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px; background: var(--card-2); color: var(--text); letter-spacing: 0.2px; }
     .tag.LONG { background: var(--long-bg); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.45); }
     .tag.SHORT { background: var(--short-bg); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.45); }
     .tag.SW { background: var(--wait-bg); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
-
-    /* Main Workspace */
-    .workspace { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-
-    .signal-hero {
-      border-radius: var(--radius);
-      padding: 16px 18px;
-      border: 1px solid var(--border);
-      background: var(--bg-elev);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-      transition: border-color 0.2s ease, background 0.2s ease;
-    }
-    .signal-hero.LONG {
-      border-color: rgba(52, 211, 153, 0.5);
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), var(--bg-elev) 65%);
-    }
-    .signal-hero.SHORT {
-      border-color: rgba(248, 113, 113, 0.5);
-      background: linear-gradient(135deg, rgba(239, 68, 68, 0.12), var(--bg-elev) 65%);
-    }
-    .signal-hero.WAIT {
-      border-color: rgba(251, 191, 36, 0.35);
-      background: var(--bg-elev);
-    }
-
-    .hero-left { display: flex; flex-direction: column; gap: 6px; }
-    .hero-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .pair-title { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
-    .dir-pill {
-      padding: 4px 11px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 800;
-      letter-spacing: 0.4px;
-    }
-    .dir-pill.LONG { background: var(--long-bg); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.55); }
-    .dir-pill.SHORT { background: var(--short-bg); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.55); }
-    .dir-pill.WAIT { background: var(--wait-bg); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.55); }
     body.light-theme .dir-pill.LONG, body.light-theme .tag.LONG { background: rgba(16, 185, 129, 0.16); color: #047857; }
     body.light-theme .dir-pill.SHORT, body.light-theme .tag.SHORT { background: rgba(239, 68, 68, 0.16); color: #b91c1c; }
     body.light-theme .dir-pill.WAIT, body.light-theme .tag.SW { background: rgba(245, 158, 11, 0.18); color: #b45309; }
 
-    .score-dots { display: inline-flex; gap: 4px; align-items: center; }
-    .score-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--border-hi); transition: background 0.2s ease; }
-    .score-dot.on { background: var(--accent); }
-    .hero-reason { font-size: 12.5px; color: var(--muted); }
-
-    .hero-right { text-align: right; }
-    .hero-price { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
-    .hero-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-
-    /* Settings Strip */
-    .settings-strip {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 10px 14px;
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-    .field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-    .field input { width: 78px; padding: 6px 8px; text-align: right; }
-    input[type="number"]::-webkit-inner-spin-button,
-    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-    input[type="number"] { -moz-appearance: textfield; }
-
-    /* KPI Cards */
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px;
-    }
-    .kpi-card {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 12px 14px;
-      transition: border-color 0.15s ease;
-    }
-    .kpi-card:hover { border-color: var(--border-hi); }
-    .kpi-lbl { font-size: 11px; color: var(--muted); margin-bottom: 5px; }
-    .kpi-val { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.35; }
-    .kpi-sub { font-size: 11px; color: var(--dim); margin-top: 3px; }
-    .c-long { color: var(--long); }
-    .c-short { color: var(--short); }
-    .c-cyan { color: var(--accent); }
-    .c-blue { color: var(--blue); }
-    .c-amber { color: var(--wait); }
-
-    /* Chart Panel */
-    .panel {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-    }
-    .panel.fullscreen-mode {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      height: 100dvh;
-      width: 100vw;
-      border-radius: 0;
-      display: flex;
-      flex-direction: column;
-      background: var(--bg);
-      padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
-    }
-    .panel.fullscreen-mode .tv-chart-box { flex: 1; height: auto !important; min-height: 240px; }
-    .panel.fullscreen-mode .tv-rsi-box { height: 130px; flex-shrink: 0; }
-    .panel-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+    /* ===== Panels & Chart ===== */
+    .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; min-width: 0; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap; }
     .panel-title { font-size: 13px; font-weight: 700; }
     .legend { display: flex; gap: 10px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
     .legend span { display: inline-flex; align-items: center; gap: 4px; }
     .swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
-
-    .tv-chart-box { width: 100%; height: 360px; position: relative; }
+    .chart-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .chart-tool-btn { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 700; }
+    .chart-tool-btn:hover { border-color: var(--border-hi); background: var(--card-2); }
+    .chart-tool-btn.live-back { border-color: var(--accent); color: var(--accent); }
+    .ohlc-bar { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; margin-bottom: 6px; min-height: 16px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .tv-chart-box { width: 100%; flex: 1 1 auto; height: auto; min-height: 160px; position: relative; }
+    .tv-rsi-box { width: 100%; height: 96px; flex: 0 0 auto; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; position: relative; }
     .chart-countdown-badge {
       position: absolute;
       top: 10px;
@@ -427,229 +293,335 @@
       font-variant-numeric: tabular-nums;
       box-shadow: 0 4px 12px rgba(0,0,0,0.3);
     }
-    .tv-rsi-box { width: 100%; height: 110px; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; position: relative; }
-    .chart-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .chart-tool-btn {
-      background: var(--card);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 4px 10px;
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .chart-tool-btn:hover { border-color: var(--border-hi); background: var(--card-2); }
-    .chart-tool-btn.live-back { border-color: var(--accent); color: var(--accent); }
-    .ohlc-bar {
-      font-size: 11px;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-      margin-bottom: 6px;
-      min-height: 16px;
+    body.light-theme .chart-countdown-badge { background: rgba(255, 255, 255, 0.9); color: #0e7490; border-color: rgba(14, 116, 144, 0.3); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); }
+    .panel.fullscreen-mode {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      height: 100dvh;
+      width: 100vw;
+      border-radius: 0;
       display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
+      flex-direction: column;
+      background: var(--bg);
+      padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
+    }
+    .panel.fullscreen-mode .tv-chart-box { flex: 1; height: auto !important; min-height: 240px; }
+    .panel.fullscreen-mode .tv-rsi-box { height: 130px; flex-shrink: 0; }
+
+    /* Center column split: chart (~62%) + tabbed bottom (~38%) */
+    .chart-section { flex: 62 1 0; min-height: 0; display: flex; }
+    .chart-section > .panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .bottom-section {
+      flex: 38 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .bottom-tabs { display: flex; gap: 4px; padding: 8px 8px 0; border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+    .bottom-tab { background: transparent; border: none; color: var(--muted); font-size: 12px; font-weight: 700; padding: 8px 12px; border-radius: 8px 8px 0 0; }
+    .bottom-tab.active { background: var(--card); color: var(--accent); }
+    .bottom-panels { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
+    .bottom-panel { display: none; }
+    .bottom-panel.active { display: block; }
+
+    /* ===== Right column ===== */
+    .signal-hero {
+      border-radius: var(--radius);
+      padding: 14px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .signal-hero.LONG { border-color: rgba(52, 211, 153, 0.5); background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), var(--bg-elev) 65%); }
+    .signal-hero.SHORT { border-color: rgba(248, 113, 113, 0.5); background: linear-gradient(135deg, rgba(239, 68, 68, 0.12), var(--bg-elev) 65%); }
+    .signal-hero.WAIT { border-color: rgba(251, 191, 36, 0.35); background: var(--bg-elev); }
+    .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .score-dots { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+    .score-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--border-hi); transition: background 0.2s ease; }
+    .score-dot.on { background: var(--accent); }
+    .hero-reason { font-size: 12px; color: var(--muted); line-height: 1.45; }
+    .hero-price { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .hero-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .kpi-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 12px; transition: border-color 0.15s ease; min-width: 0; }
+    .kpi-card:hover { border-color: var(--border-hi); }
+    .kpi-lbl { font-size: 10.5px; color: var(--muted); margin-bottom: 5px; }
+    .kpi-val { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.35; word-break: break-word; }
+    .kpi-sub { font-size: 10.5px; color: var(--dim); margin-top: 3px; }
+
+    /* Numeric alignment: keep columns steady during live OKX updates */
+    .kpi-lbl, .kpi-sub, .hero-sub, .conf-chip .k, .conf-chip .v,
+    .tag, .dir-pill, .legend, .legend span, .score-dots span,
+    table th, table td, .val-num, .val-note, .hero-reason,
+    .panel-title, .toast-body, .ohlc-bar, .coin-px, .coin-chg,
+    .hero-price, .kpi-val, .chart-countdown-badge {
+      font-variant-numeric: tabular-nums;
     }
 
-    /* Confluence Chips */
-    .conf-grid {
-      display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-      gap: 8px;
+    /* Copy-to-clipboard micro interaction */
+    .val-rows { display: flex; flex-direction: column; gap: 3px; }
+    .val-row { display: flex; align-items: baseline; gap: 6px; }
+    .val-tag { font-size: 10px; font-weight: 800; color: var(--muted); min-width: 24px; letter-spacing: 0.2px; }
+    .val-num { font-size: 13px; font-weight: 700; }
+    .val-note { font-size: 10.5px; color: var(--dim); }
+    .copy-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 1px 5px;
+      font-size: 12px;
+      line-height: 1.1;
+      cursor: pointer;
+      flex-shrink: 0;
+      align-self: center;
     }
-    .conf-chip {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px;
-      text-align: center;
-    }
+    .copy-btn:hover { color: var(--accent); border-color: var(--border-hi); background: var(--card); }
+    .copy-btn:disabled { opacity: 0.35; cursor: default; }
+    .toast.copy-toast { align-self: flex-end; padding: 8px 14px; font-size: 12px; font-weight: 700; color: var(--accent); width: auto; }
+    .c-long { color: var(--long); }
+    .c-short { color: var(--short); }
+    .c-cyan { color: var(--accent); }
+    .c-blue { color: var(--blue); }
+    .c-amber { color: var(--wait); }
+
+    .conf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+    .col-right .conf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #winLossGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .conf-chip { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; }
     .conf-chip .k { font-size: 10px; color: var(--muted); }
     .conf-chip .v { font-size: 12px; font-weight: 700; margin-top: 3px; }
     .conf-chip.bull { border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.06); }
     .conf-chip.bear { border-color: rgba(239,68,68,0.35); background: rgba(239,68,68,0.06); }
 
-    /* Table */
+    /* Accordion calculator */
+    details.acc { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    details.acc > summary { list-style: none; padding: 12px 14px; font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    details.acc > summary::-webkit-details-marker { display: none; }
+    details.acc > summary::after { content: "▾"; color: var(--muted); font-size: 12px; }
+    details.acc[open] > summary::after { content: "▴"; }
+    .acc-body { padding: 0 14px 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+    .field.row { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+    .field input, .field select { width: 100%; text-align: left; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
+
+    /* Tables */
     .table-wrap { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
     th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     th { color: var(--muted); font-weight: 600; font-size: 11px; }
+    .table-cue { display: none; }
 
-    .tip {
-      background: rgba(34, 211, 238, 0.06);
-      border: 1px solid rgba(34, 211, 238, 0.22);
-      border-radius: var(--radius);
-      padding: 12px 14px;
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.5;
-    }
+    .tip { background: rgba(34, 211, 238, 0.06); border: 1px solid rgba(34, 211, 238, 0.22); border-radius: var(--radius); padding: 12px 14px; font-size: 12px; color: var(--muted); line-height: 1.5; }
     .tip strong { color: var(--text); }
 
-    /* Mobile Bottom Navigation */
+    /* ===== Settings modal (PC) / settings tab (mobile) ===== */
+    .settings-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(3, 7, 14, 0.7);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    .settings-modal.open { display: flex; }
+    .settings-card { width: 100%; max-width: 460px; max-height: 86dvh; overflow-y: auto; background: var(--bg-elev); border: 1px solid var(--border-hi); border-radius: 16px; box-shadow: var(--shadow-float); }
+    .settings-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg-elev); }
+    .settings-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .settings-body .field { font-size: 12px; }
+
+    /* ===== Help / panduan modal ===== */
+    .help-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 85;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(3, 7, 14, 0.7);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    .help-modal.open { display: flex; }
+    .help-item { display: flex; gap: 10px; align-items: flex-start; }
+    .help-item .hi-ic { font-size: 17px; line-height: 1.2; flex-shrink: 0; }
+    .help-item .hi-tx { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+    .help-item .hi-tx strong { color: var(--text); display: block; margin-bottom: 1px; }
+
+    /* ===== Toasts ===== */
+    .toast-stack { position: fixed; top: 60px; right: 16px; z-index: 90; display: flex; flex-direction: column; gap: 8px; max-width: 340px; width: calc(100vw - 32px); pointer-events: none; }
+    .toast { pointer-events: auto; background: var(--bg-elev); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 24px rgba(0,0,0,0.45); cursor: pointer; animation: slideIn 0.2s ease-out; }
+    .toast.LONG { border-color: var(--long); }
+    .toast.SHORT { border-color: var(--short); }
+    .toast-title { font-size: 13px; font-weight: 800; display: flex; justify-content: space-between; gap: 8px; }
+    .toast-body { font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* ===== Bottom mobile navigation ===== */
     .mobile-nav {
       display: none;
       position: fixed;
       bottom: 0;
       left: 0;
       right: 0;
-      z-index: 40;
-      background: rgba(13, 19, 31, 0.94);
+      z-index: 60;
+      background: rgba(13, 19, 31, 0.96);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       border-top: 1px solid var(--border);
-      padding: 8px calc(12px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(12px + var(--safe-left));
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
+      padding: 8px calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
       box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45);
     }
-    body.light-theme .mobile-nav {
-      background: rgba(255, 255, 255, 0.94);
-      box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08);
-    }
-    body.light-theme .chart-countdown-badge {
-      background: rgba(255, 255, 255, 0.9);
-      color: #0e7490;
-      border-color: rgba(14, 116, 144, 0.3);
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
-    }
+    body.light-theme .mobile-nav { background: rgba(255, 255, 255, 0.96); box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08); }
     .m-nav-btn {
-      background: var(--card);
-      border: 1px solid var(--border);
+      background: transparent;
+      border: none;
       color: var(--muted);
-      font-size: 12px;
+      font-size: 10.5px;
       font-weight: 700;
-      min-height: 44px;
-      padding: 8px 6px;
+      min-height: 50px;
+      padding: 6px 2px;
       border-radius: 10px;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      transition: 0.15s background, 0.15s color, 0.15s border-color, 0.15s transform;
+      gap: 3px;
+      text-align: center;
+      line-height: 1.15;
     }
-    .m-nav-btn:active { transform: scale(0.97); }
-    .m-nav-btn.active { background: var(--card-2); color: var(--accent); border-color: rgba(34,211,238,0.35); }
+    .m-nav-btn .ic { font-size: 17px; line-height: 1; }
+    .m-nav-btn.active { background: var(--card-2); color: var(--accent); }
 
-    @media (max-width: 1024px) {
-      .app-shell { grid-template-columns: 280px 1fr; }
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .conf-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    }
+    /* ===== Tablet / Mobile reflow (<= 1023px) ===== */
+    @media (max-width: 1023px) {
+      body { height: auto; min-height: 100dvh; overflow-y: auto; }
 
-    @media (max-width: 780px) {
-      header {
-        position: static;
-        padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left));
-        gap: 8px;
-      }
-      .brand img { width: 28px; height: 28px; }
-      .brand-title { font-size: 14px; }
-      .header-actions {
-        width: 100%;
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 6px;
-      }
-      .tf-pills { grid-column: 1 / -1; width: 100%; display: grid; grid-template-columns: repeat(5, 1fr); }
-      .tf-btn { min-height: 44px; padding: 8px 4px; text-align: center; }
-      button.btn { min-height: 44px; padding: 8px 8px; font-size: 11.5px; justify-content: center; white-space: nowrap; }
-      #autoInterval { min-height: 44px; width: 100%; padding: 6px; font-size: 11.5px; }
-      #installBtn { grid-column: 1 / -1; }
-      .seg-btn { min-height: 40px; }
+      .topbar { flex-wrap: wrap; gap: 8px; padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left)); }
+      .brand img { width: 30px; height: 30px; }
+      .brand-text { display: none; }
+      .topbar-pair { flex: 1 1 auto; border-left: none; padding-left: 0; overflow: hidden; }
+      .header-actions { flex: 1 1 100%; order: 5; margin-left: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+      .header-actions::-webkit-scrollbar { display: none; }
+      #autoBtn, #autoInterval, #refreshBtn, #installBtn, #settingsBtn { display: none; }
+      .tf-btn { padding: 7px 13px; }
+
+      .app-shell { display: flex; flex-direction: column; gap: 10px; padding: 10px calc(10px + var(--safe-right)) calc(88px + var(--safe-bottom)) calc(10px + var(--safe-left)); }
+      .col-left, .col-center, .col-right { display: contents; }
+      .mob-off { display: none !important; }
+
+      .sidebar { height: auto; max-height: calc(100dvh - 210px); min-height: 380px; }
+
+      .chart-section { flex: 0 0 auto; height: auto; }
+      .tv-chart-box { height: 300px; flex: 0 0 auto; }
+      .tv-rsi-box { height: 88px; }
+      .bottom-section { flex: 0 0 auto; min-height: 62vh; }
+      .bottom-panels { padding: 10px; }
+
+      .kpi-grid { gap: 8px; }
+      .kpi-card { padding: 10px 11px; }
+      .conf-grid { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+      .conf-grid::-webkit-scrollbar { display: none; }
+      .conf-chip { flex: 0 0 auto; min-width: 84px; padding: 7px 8px; }
+      #winLossGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+
+      .chart-tools { width: 100%; }
+      .chart-tool-btn { min-height: 40px; min-width: 40px; padding: 8px 12px; }
       .input { min-height: 44px; font-size: 16px; }
+      .seg-btn { min-height: 40px; }
       .table-cue { display: block; font-size: 11px; color: var(--dim); margin-bottom: 6px; }
 
-      .app-shell {
-        grid-template-columns: 1fr;
-        padding: 10px calc(10px + var(--safe-right)) calc(82px + var(--safe-bottom)) calc(10px + var(--safe-left));
-        gap: 10px;
-      }
-      .sidebar { height: calc(100dvh - 190px); min-height: 360px; position: static; }
-      .sidebar.mob-hidden, .workspace.mob-hidden { display: none; }
+      .settings-modal { position: static; inset: auto; display: block; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0; }
+      .settings-card { max-width: none; max-height: none; border-radius: var(--radius); box-shadow: none; }
+      .settings-head { position: static; }
+      #settingsCloseBtn { display: none; }
+
       .mobile-nav { display: grid; }
-
-      .signal-hero { padding: 12px 14px; gap: 8px; }
-      .pair-title { font-size: 17px; }
-      .hero-right { width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
-      .hero-price { font-size: 20px; }
-
-      .settings-strip {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-        padding: 10px;
-      }
-      .field { flex-direction: column; align-items: stretch; gap: 4px; font-size: 10.5px; }
-      .field input, .field select { width: 100% !important; text-align: left; padding: 8px 10px; font-size: 16px; }
-      .field input[type="number"] { text-align: center; }
-
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-      .kpi-card { padding: 10px 11px; }
-      .kpi-val { font-size: 12.5px; }
-      .kpi-sub { font-size: 10px; }
-
-      .conf-grid {
-        display: flex;
-        overflow-x: auto;
-        gap: 6px;
-        padding-bottom: 4px;
-        scrollbar-width: none;
-        -webkit-overflow-scrolling: touch;
-      }
-      .conf-grid::-webkit-scrollbar { display: none; }
-      .conf-chip { flex: 0 0 auto; min-width: 82px; padding: 7px 8px; }
-
-      .tv-chart-box { height: 300px; }
-      .tv-rsi-box { height: 88px; }
-      .chart-tools { width: 100%; }
-      .chart-tool-btn { min-height: 44px; min-width: 44px; padding: 8px 12px; }
       .toast-stack { top: calc(12px + var(--safe-top)); right: 12px; left: 12px; width: auto; max-width: none; }
     }
 
-    /* Toast Alert Stack */
-    .toast-stack {
-      position: fixed;
-      top: 68px;
-      right: 16px;
-      z-index: 60;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-width: 340px;
-      width: calc(100vw - 32px);
-      pointer-events: none;
+    @media (min-width: 1024px) and (max-width: 1279px) {
+      .app-shell { grid-template-columns: 240px minmax(0, 1fr) 290px; }
     }
-    .table-cue { display: none; }
-    .toast {
-      pointer-events: auto;
-      background: var(--bg-elev);
-      border: 1px solid var(--accent);
-      border-radius: 12px;
-      padding: 12px 14px;
-      box-shadow: 0 10px 24px rgba(0,0,0,0.45);
-      cursor: pointer;
-      animation: slideIn 0.2s ease-out;
+
+    /* ===== Mobile card list for data tables (<=767px) ===== */
+    @media (max-width: 767px) {
+      .table-wrap { overflow-x: visible; }
+      .table-wrap table { display: block; width: 100%; }
+      .table-wrap thead { display: none; }
+      .table-wrap tbody { display: block; width: 100%; }
+      .table-wrap tr {
+        display: block;
+        width: 100%;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 4px 12px;
+        margin-bottom: 8px;
+      }
+      .table-wrap tr:last-child { margin-bottom: 0; }
+      .table-wrap td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100%;
+        padding: 7px 0;
+        border-bottom: 1px solid var(--border);
+        white-space: normal;
+        text-align: right;
+      }
+      .table-wrap td:last-child { border-bottom: none; }
+      .table-wrap td::before {
+        content: attr(data-label);
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        text-align: left;
+        flex-shrink: 0;
+      }
+      .table-wrap td.empty-cell { display: block; text-align: center; }
+      .table-wrap td.empty-cell::before { content: none; }
+      .table-cue { display: none; }
     }
-    .toast.LONG { border-color: var(--long); }
-    .toast.SHORT { border-color: var(--short); }
-    .toast-title { font-size: 13px; font-weight: 800; display: flex; justify-content: space-between; gap: 8px; }
-    .toast-body { font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
-    @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
   </style>
 </head>
 <body>
 
-<header>
+<header class="topbar">
   <div class="brand">
-    <img src="./icon.svg" alt="OKX Universal Signal" width="32" height="32" />
-    <div>
-      <h1 class="brand-title">OKX Universal Signal ULTRA</h1>
+    <img src="./icon.svg" alt="OKX Universal Signal" width="28" height="28" />
+    <div class="brand-text">
+      <h1 class="brand-title">OKX Signal ULTRA</h1>
       <div class="brand-sub">
         <span class="dot" id="statusDot" aria-hidden="true"></span>
         <span id="statusText">Menghubungkan OKX API...</span>
       </div>
     </div>
+  </div>
+
+  <div class="topbar-pair">
+    <span class="pair-title" id="pairTitle">BTC-USDT-SWAP</span>
+    <span class="dir-pill WAIT" id="signalBadge">WAIT / NEUTRAL</span>
   </div>
 
   <div class="header-actions">
@@ -660,108 +632,160 @@
       <button type="button" class="tf-btn" data-tf="1H">1H</button>
       <button type="button" class="tf-btn" data-tf="4H">4H</button>
     </div>
-    <button type="button" id="refreshBtn" class="btn primary">Refresh</button>
-    <button type="button" id="themeBtn" class="btn" aria-label="Ganti Tema">🌙 Dark</button>
-    <button type="button" id="alertBtn" class="btn" aria-pressed="true">Alert: ON</button>
+    <button type="button" id="refreshBtn" class="btn icon-btn" aria-label="Refresh Data">⟳</button>
     <button type="button" id="autoBtn" class="btn" aria-pressed="true">Auto: ON (20s)</button>
-    <select id="autoInterval" class="input" style="padding:6px 8px; font-size:12px;" aria-label="Interval Auto Refresh">
+    <select id="autoInterval" class="input" style="padding:6px 8px; font-size:12px; width:auto;" aria-label="Interval Auto Refresh">
       <option value="10">10s</option>
       <option value="20" selected>20s</option>
       <option value="30">30s</option>
       <option value="60">60s</option>
     </select>
+    <button type="button" id="themeBtn" class="btn" aria-label="Ganti Tema">🌙 Dark</button>
+    <button type="button" id="helpBtn" class="btn icon-btn" aria-label="Bantuan & Panduan" title="Bantuan & Panduan">?</button>
+    <button type="button" id="settingsBtn" class="btn icon-btn" aria-label="Pengaturan">⚙️</button>
     <button type="button" id="installBtn" class="btn install hidden">Install App</button>
   </div>
 </header>
 
 <main class="app-shell">
-  <!-- Sidebar Scanner (All OKX Coins, Zero Limit) -->
-  <aside class="sidebar" id="sidebarPane">
-    <div class="sidebar-head">
-      <div class="search-row">
-        <input id="coinSearch" class="input" aria-label="Cari koin OKX" placeholder="Cari semua koin OKX (SOL, PEPE...)" />
-        <select id="marketFilter" class="input" aria-label="Filter Tipe Market">
-          <option value="SWAP" selected>SWAP</option>
-          <option value="SPOT">SPOT</option>
-          <option value="ALL">ALL</option>
-        </select>
-      </div>
-      <div class="seg-tabs" id="listTabs">
-        <button type="button" class="seg-btn active" data-tab="all">Semua</button>
-        <button type="button" class="seg-btn" data-tab="signals">Sinyal</button>
-        <button type="button" class="seg-btn" data-tab="gainers">Top %</button>
-        <button type="button" class="seg-btn" data-tab="fav">Favorit</button>
-      </div>
-      <div class="scan-bar">
-        <span id="pairCountInfo">Memuat daftar koin...</span>
-        <button type="button" id="scanTopBtn" class="btn" style="padding:4px 8px; font-size:11px;">Scan Top 20</button>
-      </div>
-    </div>
-    <div class="coin-list" id="coinList"></div>
-  </aside>
-
-  <!-- Main Chart & Signal Workspace -->
-  <section class="workspace" id="workspacePane">
-    <div id="signalBanner" class="signal-hero WAIT">
-      <div class="hero-left">
-        <div class="hero-top">
-          <span class="pair-title" id="pairTitle">BTC-USDT-SWAP</span>
-          <span class="dir-pill WAIT" id="signalBadge">WAIT / NEUTRAL</span>
-          <div class="score-dots" id="scoreDots" title="Skor Konfluensi"></div>
-          <button type="button" id="favBtn" class="btn" style="padding:4px 8px; font-size:12px;" aria-label="Tambah ke Favorit" aria-pressed="false">☆</button>
+  <!-- LEFT: Watchlist koin -->
+  <div class="col-left">
+    <aside class="sidebar" id="sidebarPane" data-mob="market">
+      <div class="sidebar-head">
+        <div class="search-row">
+          <input id="coinSearch" class="input" aria-label="Cari koin OKX" placeholder="Cari koin OKX (SOL, PEPE...)" />
+          <select id="marketFilter" class="input" aria-label="Filter Tipe Market">
+            <option value="SWAP" selected>SWAP</option>
+            <option value="SPOT">SPOT</option>
+            <option value="ALL">ALL</option>
+          </select>
         </div>
-        <div class="hero-reason" id="signalReason">Memuat 300 candle dari OKX...</div>
+        <div class="seg-tabs" id="listTabs">
+          <button type="button" class="seg-btn active" data-tab="all">Semua</button>
+          <button type="button" class="seg-btn" data-tab="signals">Sinyal</button>
+          <button type="button" class="seg-btn" data-tab="gainers">Top %</button>
+          <button type="button" class="seg-btn" data-tab="fav">Favorit</button>
+        </div>
+        <div class="scan-bar">
+          <span id="pairCountInfo">Memuat daftar koin...</span>
+          <button type="button" id="scanTopBtn" class="btn" style="padding:4px 8px; font-size:11px;">Scan Top 20</button>
+        </div>
       </div>
-      <div class="hero-right">
-        <div class="hero-price" id="priceMain">-</div>
-        <div class="hero-sub" id="priceSub">15m · Live OKX</div>
-        <div class="hero-sub" id="barCountdown" style="color: var(--accent); font-weight: 600; margin-top:2px;">Close: --</div>
+      <div class="coin-list" id="coinList"></div>
+    </aside>
+  </div>
+
+  <!-- CENTER: Chart + 2 tab bawah -->
+  <div class="col-center" id="workspacePane">
+    <section class="chart-section" data-mob="chart">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title" id="chartTitle">Chart Harga & Level Eksekusi</div>
+          <div class="chart-tools">
+            <div class="legend">
+              <span><i class="swatch" style="background:#22d3ee"></i>EMA 9</span>
+              <span><i class="swatch" style="background:#f59e0b"></i>EMA 21</span>
+              <span><i class="swatch" style="background:#a78bfa"></i>EMA 50</span>
+              <span><i class="swatch" style="background:#94a3b8"></i>EMA 200</span>
+              <span><i class="swatch" style="background:#eab308"></i>VWAP</span>
+              <span><i class="swatch" style="background:#10b981"></i>TP1/2</span>
+              <span><i class="swatch" style="background:#ef4444"></i>SL</span>
+            </div>
+            <button type="button" id="zoomOutBtn" class="chart-tool-btn" aria-label="Zoom Out Chart">-</button>
+            <button type="button" id="zoomInBtn" class="chart-tool-btn" aria-label="Zoom In Chart">+</button>
+            <button type="button" id="resetChartBtn" class="chart-tool-btn live-back">Auto / Live</button>
+            <button type="button" id="fullscreenBtn" class="chart-tool-btn" aria-label="Fullscreen Chart">⛶ Fullscreen</button>
+          </div>
+        </div>
+        <div class="ohlc-bar" id="ohlcBar">Geser chart atau angka harga di kanan untuk zoom, double-tap untuk reset Auto.</div>
+        <div id="tvPriceChart" class="tv-chart-box">
+          <div id="chartCountdownBadge" class="chart-countdown-badge">Close: --</div>
+        </div>
+        <div id="tvRsiChart" class="tv-rsi-box"></div>
       </div>
+    </section>
+
+    <section class="bottom-section" data-mob="journal">
+      <div class="bottom-tabs">
+        <button type="button" class="bottom-tab active" data-bpanel="cross">Riwayat Crossover</button>
+        <button type="button" class="bottom-tab" data-bpanel="journal">Jurnal Sinyal</button>
+      </div>
+      <div class="bottom-panels">
+        <div class="bottom-panel active" data-bpanel="cross">
+          <div class="panel-head">
+            <div class="panel-title">Riwayat Crossover Terbaru (300 Candle)</div>
+            <div class="kpi-sub" id="sigCount" style="margin:0;">0 sinyal</div>
+          </div>
+          <div class="table-cue">Geser tabel ke kanan untuk melihat kolom TP & SL.</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>Arah</th>
+                  <th>Skor</th>
+                  <th>Harga</th>
+                  <th>RSI</th>
+                  <th>Avg Entry</th>
+                  <th>TP 1 / TP 2</th>
+                  <th>SL Wajib</th>
+                </tr>
+              </thead>
+              <tbody id="signalTable"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="bottom-panel" data-bpanel="journal">
+          <div class="panel-head">
+            <div class="panel-title">Performa Sinyal (Win / Loss Tracker)</div>
+            <div class="kpi-sub" id="winRateStats" style="margin:0;">Win Rate: -</div>
+          </div>
+          <div class="conf-grid" id="winLossGrid"></div>
+          <div class="panel-head" style="margin-top:12px;">
+            <div class="panel-title">Jurnal Sinyal Terrekam (Global Storage)</div>
+            <div class="chart-tools">
+              <span class="kpi-sub" id="journalCount" style="margin:0;">0 sinyal tersimpan</span>
+              <button type="button" id="exportCsvBtn" class="chart-tool-btn" aria-label="Export CSV">Export CSV</button>
+              <button type="button" id="clearJournalBtn" class="chart-tool-btn" aria-label="Clear Journal" style="color:var(--short)">Hapus</button>
+            </div>
+          </div>
+          <div class="table-cue">Geser tabel ke kanan untuk melihat status & detail TP/SL.</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Waktu (WIB)</th>
+                  <th>Koin / TF</th>
+                  <th>Arah / Skor</th>
+                  <th>Harga</th>
+                  <th>Avg Entry</th>
+                  <th>TP 1 / TP 2</th>
+                  <th>SL Wajib</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="journalTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- RIGHT: Status sinyal, level eksekusi, MTF, kalkulator -->
+  <div class="col-right">
+    <div id="signalBanner" class="signal-hero WAIT" data-mob="chart">
+      <div class="hero-top">
+        <div class="score-dots" id="scoreDots" title="Skor Konfluensi"></div>
+        <button type="button" id="favBtn" class="btn icon-btn" aria-label="Tambah ke Favorit" aria-pressed="false">☆</button>
+      </div>
+      <div class="hero-price" id="priceMain">-</div>
+      <div class="hero-sub" id="priceSub">15m · Live OKX</div>
+      <div class="hero-sub" id="barCountdown" style="color: var(--accent); font-weight: 600;">Close: --</div>
+      <div class="hero-reason" id="signalReason">Memuat 300 candle dari OKX...</div>
     </div>
 
-    <div class="settings-strip">
-      <label class="field">
-        <span>Modal USDT (0=Univ)</span>
-        <input id="capitalInput" class="input" type="number" value="0" min="0" step="5" />
-      </label>
-      <label class="field">
-        <span>Alokasi %</span>
-        <input id="allocInput" class="input" type="number" value="50" min="5" max="100" step="5" />
-      </label>
-      <label class="field">
-        <span>Leverage</span>
-        <input id="levInput" class="input" type="number" value="10" min="1" max="125" step="1" />
-      </label>
-      <label class="field">
-        <span>Pair Custom</span>
-        <input id="pairInput" class="input" value="BTC-USDT-SWAP" style="width:140px; text-align:left;" />
-      </label>
-    </div>
-
-    <div class="settings-strip" style="margin-top: 6px; background: var(--card);">
-      <label class="field">
-        <span>TG Bot Token</span>
-        <input id="tgTokenInput" class="input" placeholder="123456:ABC..." />
-      </label>
-      <label class="field">
-        <span>TG Chat ID</span>
-        <input id="tgChatInput" class="input" placeholder="-100xxxxxx" />
-      </label>
-      <label class="field">
-        <span>Min Skor Alert</span>
-        <select id="minScoreInput" class="input">
-          <option value="4" selected>Skor >= 4</option>
-          <option value="5">Skor >= 5</option>
-          <option value="6">Skor >= 6 (A+)</option>
-        </select>
-      </label>
-      <label class="field" style="flex-direction:row; align-items:center; justify-content:space-between; gap:8px;">
-        <span>Hanya Favorit</span>
-        <input id="onlyFavsInput" type="checkbox" style="width:18px; height:18px; accent-color:var(--accent); flex-shrink:0;" />
-      </label>
-    </div>
-
-    <div class="kpi-grid">
+    <div class="kpi-grid" data-mob="chart">
       <div class="kpi-card">
         <div class="kpi-lbl">Limit Entry 1 / 2 (50% / 50%)</div>
         <div class="kpi-val c-cyan" id="entryVal">-</div>
@@ -784,120 +808,116 @@
       </div>
     </div>
 
-    <div class="panel">
+    <div class="panel" data-mob="chart">
       <div class="panel-head">
-        <div class="panel-title">Konfluensi Tren & Momentum (Sinkron Pine v3.3 / bot.py)</div>
+        <div class="panel-title">Matriks Multi-Timeframe (MTF)</div>
+        <div class="kpi-sub" style="margin:0;">5m • 15m • 1H • 4H</div>
+      </div>
+      <div class="conf-grid" id="mtfMatrixGrid"></div>
+    </div>
+
+    <div class="panel" data-mob="chart">
+      <div class="panel-head">
+        <div class="panel-title">Konfluensi Tren & Momentum</div>
         <div class="kpi-sub" id="rsiReadout" style="margin:0;">RSI(14): -</div>
       </div>
       <div class="conf-grid" id="confGrid"></div>
     </div>
 
-    <div class="panel">
-      <div class="panel-head">
-        <div class="panel-title">Matriks Multi-Timeframe (MTF Matrix 5m • 15m • 1H • 4H)</div>
-        <div class="kpi-sub" style="margin:0;">Sinkron Tren Multi-TF</div>
+    <details class="acc" data-mob="settings" open>
+      <summary>🧮 Kalkulator Modal / Leverage</summary>
+      <div class="acc-body">
+        <label class="field">
+          <span>Modal USDT (0=Univ)</span>
+          <input id="capitalInput" class="input" type="number" value="0" min="0" step="5" />
+        </label>
+        <label class="field">
+          <span>Alokasi %</span>
+          <input id="allocInput" class="input" type="number" value="50" min="5" max="100" step="5" />
+        </label>
+        <label class="field">
+          <span>Leverage</span>
+          <input id="levInput" class="input" type="number" value="10" min="1" max="125" step="1" />
+        </label>
+        <label class="field">
+          <span>Pair Custom</span>
+          <input id="pairInput" class="input" value="BTC-USDT-SWAP" />
+        </label>
       </div>
-      <div class="conf-grid" id="mtfMatrixGrid"></div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-head">
-        <div class="panel-title">Jurnal & Performa Sinyal (Win / Loss Tracker)</div>
-        <div class="kpi-sub" id="winRateStats" style="margin:0;">Win Rate: -</div>
-      </div>
-      <div class="conf-grid" id="winLossGrid"></div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-head">
-        <div class="panel-title" id="chartTitle">Chart Harga & Level Eksekusi</div>
-        <div class="chart-tools">
-          <div class="legend">
-            <span><i class="swatch" style="background:#22d3ee"></i>EMA 9</span>
-            <span><i class="swatch" style="background:#f59e0b"></i>EMA 21</span>
-            <span><i class="swatch" style="background:#a78bfa"></i>EMA 50</span>
-            <span><i class="swatch" style="background:#94a3b8"></i>EMA 200</span>
-            <span><i class="swatch" style="background:#eab308"></i>VWAP</span>
-            <span><i class="swatch" style="background:#10b981"></i>TP1/2</span>
-            <span><i class="swatch" style="background:#ef4444"></i>SL</span>
-          </div>
-          <button type="button" id="zoomOutBtn" class="chart-tool-btn" aria-label="Zoom Out Chart">-</button>
-          <button type="button" id="zoomInBtn" class="chart-tool-btn" aria-label="Zoom In Chart">+</button>
-          <button type="button" id="resetChartBtn" class="chart-tool-btn live-back">Auto / Live</button>
-          <button type="button" id="fullscreenBtn" class="chart-tool-btn" aria-label="Fullscreen Chart">⛶ Fullscreen</button>
-        </div>
-      </div>
-      <div class="ohlc-bar" id="ohlcBar">Geser chart atau angka harga di kanan untuk zoom, double-tap untuk reset Auto.</div>
-      <div id="tvPriceChart" class="tv-chart-box">
-        <div id="chartCountdownBadge" class="chart-countdown-badge">Close: --</div>
-      </div>
-      <div id="tvRsiChart" class="tv-rsi-box"></div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-head">
-        <div class="panel-title">Riwayat Crossover Terbaru (300 Candle)</div>
-        <div class="kpi-sub" id="sigCount" style="margin:0;">0 sinyal</div>
-      </div>
-      <div class="table-cue">Geser tabel ke kanan untuk melihat kolom TP & SL.</div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Waktu</th>
-              <th>Arah</th>
-              <th>Skor</th>
-              <th>Harga</th>
-              <th>RSI</th>
-              <th>Avg Entry</th>
-              <th>TP 1 / TP 2</th>
-              <th>SL Wajib</th>
-            </tr>
-          </thead>
-          <tbody id="signalTable"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-head">
-        <div class="panel-title">Jurnal Sinyal Terrekam (Global Storage)</div>
-        <div class="chart-tools">
-          <span class="kpi-sub" id="journalCount" style="margin:0;">0 sinyal tersimpan</span>
-          <button type="button" id="exportCsvBtn" class="chart-tool-btn" aria-label="Export CSV">Export CSV</button>
-          <button type="button" id="clearJournalBtn" class="chart-tool-btn" aria-label="Clear Journal" style="color:var(--short)">Hapus</button>
-        </div>
-      </div>
-      <div class="table-cue">Geser tabel ke kanan untuk melihat status & detail TP/SL.</div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Waktu (WIB)</th>
-              <th>Koin / TF</th>
-              <th>Arah / Skor</th>
-              <th>Harga</th>
-              <th>Avg Entry</th>
-              <th>TP 1 / TP 2</th>
-              <th>SL Wajib</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody id="journalTable"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="tip">
-      <strong>Panduan Eksekusi:</strong> Pilih koin di daftar (atau pakai <strong>Scan Top 20</strong>) untuk memindai sinyal aktif langsung di browser. Gunakan <strong>Limit Order Split 50% / 50%</strong> dan geser SL ke <strong>BEP (Avg Entry)</strong> setelah <strong>TP 1 HIT</strong>.
-    </div>
-  </section>
+    </details>
+  </div>
 </main>
 
+<!-- Modal pengaturan (PC) / konten tab Alert & Pengaturan (mobile) -->
+<div class="settings-modal" id="settingsModal" data-mob="settings" aria-hidden="true">
+  <div class="settings-card" role="dialog" aria-modal="true" aria-label="Pengaturan & Alert">
+    <div class="settings-head">
+      <div class="panel-title">⚙️ Pengaturan & Alert</div>
+      <button type="button" id="settingsCloseBtn" class="btn icon-btn" aria-label="Tutup">✕</button>
+    </div>
+    <div class="settings-body">
+      <label class="field">
+        <span>TG Bot Token</span>
+        <input id="tgTokenInput" class="input" placeholder="123456:ABC..." />
+      </label>
+      <label class="field">
+        <span>TG Chat ID</span>
+        <input id="tgChatInput" class="input" placeholder="-100xxxxxx" />
+      </label>
+      <label class="field">
+        <span>Min Skor Alert</span>
+        <select id="minScoreInput" class="input">
+          <option value="4" selected>Skor >= 4</option>
+          <option value="5">Skor >= 5</option>
+          <option value="6">Skor >= 6 (A+)</option>
+        </select>
+      </label>
+      <label class="field row">
+        <span>Hanya Favorit</span>
+        <input id="onlyFavsInput" type="checkbox" style="width:18px; height:18px; accent-color:var(--accent); flex-shrink:0;" />
+      </label>
+      <div class="field row">
+        <span>Notifikasi Alert</span>
+        <button type="button" id="alertBtn" class="btn" aria-pressed="true">Alert: ON</button>
+      </div>
+      <button type="button" id="helpOpenBtn2" class="btn" style="width:100%; justify-content:center;">❓ Buka Panduan Eksekusi</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal bantuan singkat -->
+<div class="help-modal" id="helpModal" aria-hidden="true">
+  <div class="settings-card" role="dialog" aria-modal="true" aria-label="Bantuan & Panduan">
+    <div class="settings-head">
+      <div class="panel-title">❓ Bantuan & Panduan</div>
+      <button type="button" id="helpCloseBtn" class="btn icon-btn" aria-label="Tutup">✕</button>
+    </div>
+    <div class="settings-body">
+      <div class="help-item">
+        <span class="hi-ic">🪙</span>
+        <div class="hi-tx"><strong>Pilih Koin</strong>Pilih dari daftar watchlist atau tekan <b>Scan Top 20</b> untuk memindai sinyal aktif di pasar.</div>
+      </div>
+      <div class="help-item">
+        <span class="hi-ic">🎯</span>
+        <div class="hi-tx"><strong>Eksekusi Split 50% / 50%</strong>Pasang Limit Order di <b>Entry 1</b> dan <b>Entry 2</b> dengan porsi modal yang sama.</div>
+      </div>
+      <div class="help-item">
+        <span class="hi-ic">🛡️</span>
+        <div class="hi-tx"><strong>Manajemen Risiko</strong>Pasang <b>Stop Loss Wajib</b>, lalu geser SL ke <b>BEP (Avg Entry)</b> setelah <b>TP 1 HIT</b>.</div>
+      </div>
+      <div class="help-item">
+        <span class="hi-ic">⧉</span>
+        <div class="hi-tx"><strong>Salin Cepat</strong>Tekan ikon salin di samping setiap angka level untuk menyalin harga ke clipboard.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <nav class="mobile-nav" id="mobileNav" aria-label="Navigasi Mobile">
-  <button type="button" class="m-nav-btn active" data-view="chart">📊 Chart</button>
-  <button type="button" class="m-nav-btn" data-view="scanner">🪙 Koin</button>
-  <button type="button" class="m-nav-btn" data-view="scan20">⚡ Scan 20</button>
+  <button type="button" class="m-nav-btn active" data-view="chart"><span class="ic">📊</span>Chart & Sinyal</button>
+  <button type="button" class="m-nav-btn" data-view="market"><span class="ic">🪙</span>Market & Scan</button>
+  <button type="button" class="m-nav-btn" data-view="journal"><span class="ic">📒</span>Jurnal & Riwayat</button>
+  <button type="button" class="m-nav-btn" data-view="settings"><span class="ic">⚙️</span>Alert & Set</button>
 </nav>
 
 <div class="toast-stack" id="toastStack"></div>
@@ -1036,6 +1056,68 @@ function fmtPrice(p) {
   if (p >= 0.001) return p.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
   return p.toLocaleString("en-US", { minimumFractionDigits: 6, maximumFractionDigits: 8 });
 }
+
+// Value row with an inline copy-to-clipboard button (used for Entry / TP / SL levels)
+function valRow(tag, value, note = "") {
+  const raw = String(value).replace(/[,\s]/g, "");
+  const disabled = /^-?\d/.test(raw) ? "" : " disabled";
+  return `<div class="val-row"><span class="val-tag">${tag}</span><span class="val-num">${value}</span>${note ? `<span class="val-note">${note}</span>` : ""}<button type="button" class="copy-btn" data-copy="${raw}"${disabled} aria-label="Salin ${tag}" title="Salin ke clipboard">⧉</button></div>`;
+}
+
+let copyToastTimer = null;
+function showCopyToast(msg) {
+  const stack = $("toastStack");
+  if (!stack) return;
+  let el = $("copyToast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "copyToast";
+    el.className = "toast copy-toast";
+    el.setAttribute("role", "status");
+    stack.prepend(el);
+  }
+  el.textContent = msg;
+  clearTimeout(copyToastTimer);
+  copyToastTimer = setTimeout(() => el.remove(), 1600);
+}
+
+async function copyText(text) {
+  if (!text) return;
+  let done = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      done = true;
+    }
+  } catch (_) { done = false; }
+  if (!done) done = legacyCopy(text);
+  showCopyToast(done ? "Tersalin" : "Gagal menyalin");
+}
+
+function legacyCopy(text) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".copy-btn");
+  if (!btn || btn.disabled) return;
+  copyText(btn.dataset.copy);
+});
 
 function normalizePair(raw) {
   const s = (raw || "").trim().toUpperCase();
@@ -1844,17 +1926,16 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
     `<span class="score-dot ${idx < dispScore ? "on" : ""}"></span>`
   ).join("") + `<span style="font-size:11px; color:var(--muted); margin-left:4px;">${dispScore}/7</span>`;
 
-  $("entryVal").textContent = `${fmtPrice(a.e1)} / ${fmtPrice(a.e2)}`;
+  $("entryVal").innerHTML = valRow("E1", fmtPrice(a.e1)) + valRow("E2", fmtPrice(a.e2));
   $("avgEntrySub").textContent = `Avg Entry: ${fmtPrice(a.avgE)} | R:R 1 : 1.70`;
 
   const tp1Pct = Math.abs(a.tp1 - a.avgE) / a.avgE * 100;
   const tp2Pct = Math.abs(a.tp2 - a.avgE) / a.avgE * 100;
   const slPct = Math.abs(a.sl - a.avgE) / a.avgE * 100;
-  $("tpVal").textContent = `${fmtPrice(a.tp1)} / ${fmtPrice(a.tp2)}`;
+  $("tpVal").innerHTML = valRow("TP1", fmtPrice(a.tp1)) + valRow("TP2", fmtPrice(a.tp2));
   $("tpPctSub").textContent = `+${tp1Pct.toFixed(2)}% / +${tp2Pct.toFixed(2)}%`;
-  $("slVal").textContent = (hasLocked && t.status === "TP 1 -> BEP")
-    ? `${fmtPrice(a.sl)} (BEP)`
-    : `${fmtPrice(a.sl)} (-${slPct.toFixed(2)}%)`;
+  const slNote = (hasLocked && t.status === "TP 1 -> BEP") ? "(BEP)" : `(-${slPct.toFixed(2)}%)`;
+  $("slVal").innerHTML = valRow("SL", fmtPrice(a.sl), slNote);
 
   const avgTpPct = (tp1Pct + tp2Pct) / 2;
   const tpRoe = avgTpPct * levVal;
@@ -1908,17 +1989,17 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
     ? recent.map(s => {
         const dt = new Date(s.ts).toLocaleString("id-ID", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
         return `<tr>
-          <td>${dt}</td>
-          <td><span class="tag ${s.type}">${s.type === "LONG" ? "▲ LONG" : "▼ SHORT"}</span></td>
-          <td>${s.score}/7</td>
-          <td>${fmtPrice(s.price)}</td>
-          <td>${s.rsi.toFixed(1)}</td>
-          <td>${fmtPrice(s.avg)}</td>
-          <td class="c-long">${fmtPrice(s.tp1)} / ${fmtPrice(s.tp2)}</td>
-          <td class="c-short">${fmtPrice(s.sl)}</td>
+          <td data-label="Waktu">${dt}</td>
+          <td data-label="Arah"><span class="tag ${s.type}">${s.type === "LONG" ? "▲ LONG" : "▼ SHORT"}</span></td>
+          <td data-label="Skor">${s.score}/7</td>
+          <td data-label="Harga">${fmtPrice(s.price)}</td>
+          <td data-label="RSI">${s.rsi.toFixed(1)}</td>
+          <td data-label="Avg Entry">${fmtPrice(s.avg)}</td>
+          <td data-label="TP 1 / TP 2" class="c-long">${fmtPrice(s.tp1)} / ${fmtPrice(s.tp2)}</td>
+          <td data-label="SL Wajib" class="c-short">${fmtPrice(s.sl)}</td>
         </tr>`;
       }).join("")
-    : `<tr><td colspan="8" style="color:var(--muted);">Belum ada crossover di 300 candle terakhir.</td></tr>`;
+    : `<tr><td colspan="8" class="empty-cell" style="color:var(--muted);">Belum ada crossover di 300 candle terakhir.</td></tr>`;
 }
 
 function renderCoinList() {
@@ -2151,7 +2232,7 @@ $("coinList").addEventListener("click", (e) => {
   const item = e.target.closest(".coin-item");
   if (!item) return;
   $("pairInput").value = item.dataset.pair;
-  if (window.innerWidth <= 780) switchMobileView("chart");
+  if (window.innerWidth <= 1023) switchMobileView("chart");
   updateChart();
 });
 $("coinSearch").addEventListener("input", renderCoinList);
@@ -2227,31 +2308,41 @@ $("autoBtn").addEventListener("click", () => {
   updateAutoLabel();
 });
 
+function resizeTVCharts() {
+  setTimeout(() => {
+    const priceEl = $("tvPriceChart"), rsiEl = $("tvRsiChart");
+    if (tv.chart && priceEl && priceEl.clientWidth > 0 && priceEl.clientHeight > 0) {
+      tv.chart.applyOptions({ width: priceEl.clientWidth, height: priceEl.clientHeight });
+    }
+    if (tv.rsiChart && rsiEl && rsiEl.clientWidth > 0 && rsiEl.clientHeight > 0) {
+      tv.rsiChart.applyOptions({ width: rsiEl.clientWidth, height: rsiEl.clientHeight });
+    }
+  }, 60);
+}
+
+// Mobile tab switching: shows only the active group (data-mob) so users don't scroll through everything.
 function switchMobileView(view) {
-  const sb = $("sidebarPane"), ws = $("workspacePane");
-  if (view === "scanner") {
-    sb.classList.remove("mob-hidden"); ws.classList.add("mob-hidden");
-  } else {
-    sb.classList.add("mob-hidden"); ws.classList.remove("mob-hidden");
-  }
+  document.body.dataset.mobview = view;
+  document.querySelectorAll("[data-mob]").forEach(el => {
+    el.classList.toggle("mob-off", el.dataset.mob !== view);
+  });
   document.querySelectorAll("#mobileNav .m-nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+  if (view === "chart") resizeTVCharts();
+  window.scrollTo({ top: 0, behavior: "auto" });
 }
 $("mobileNav").addEventListener("click", (e) => {
   const btn = e.target.closest(".m-nav-btn");
   if (!btn) return;
-  if (btn.dataset.view === "scan20") {
-    switchMobileView("scanner");
-    runQuickScan();
-  } else {
-    switchMobileView(btn.dataset.view);
-  }
+  switchMobileView(btn.dataset.view);
 });
-if (window.innerWidth <= 780) switchMobileView("chart");
+if (window.innerWidth <= 1023) switchMobileView("chart");
 
 window.addEventListener("resize", () => {
-  if (window.innerWidth > 780) {
-    $("sidebarPane").classList.remove("mob-hidden");
-    $("workspacePane").classList.remove("mob-hidden");
+  if (window.innerWidth > 1023) {
+    document.querySelectorAll("[data-mob]").forEach(el => el.classList.remove("mob-off"));
+    document.body.removeAttribute("data-mobview");
+  } else {
+    switchMobileView(document.body.dataset.mobview || "chart");
   }
   if (state.lastAnalysis) drawCharts(state.lastAnalysis);
 });
@@ -2415,16 +2506,16 @@ function renderJournalTable() {
     else if (j.status === "TP2 HIT") statusBadge = `<span class="tag" style="background:var(--long-bg);color:#34d399">TP2 HIT</span>`;
     else if (j.status === "SL HIT") statusBadge = `<span class="tag" style="background:var(--short-bg);color:#f87171">SL HIT</span>`;
     return `<tr>
-      <td>${dt}</td>
-      <td><a href="#" class="journal-pair" data-pair="${j.pair}" style="color:var(--accent);text-decoration:none;font-weight:700;">${j.pair}</a> (${j.tf})</td>
-      <td><span class="tag ${j.dir}">${j.dir === "LONG" ? "▲ LONG" : "▼ SHORT"}</span> ${j.score}/7</td>
-      <td>${fmtPrice(j.price)}</td>
-      <td>${fmtPrice(j.avg)}</td>
-      <td class="c-long">${fmtPrice(j.tp1)} / ${fmtPrice(j.tp2)}</td>
-      <td class="c-short">${fmtPrice(j.sl)}</td>
-      <td>${statusBadge}</td>
+      <td data-label="Waktu (WIB)">${dt}</td>
+      <td data-label="Koin / TF"><a href="#" class="journal-pair" data-pair="${j.pair}" style="color:var(--accent);text-decoration:none;font-weight:700;">${j.pair}</a> (${j.tf})</td>
+      <td data-label="Arah / Skor"><span class="tag ${j.dir}">${j.dir === "LONG" ? "▲ LONG" : "▼ SHORT"}</span> ${j.score}/7</td>
+      <td data-label="Harga">${fmtPrice(j.price)}</td>
+      <td data-label="Avg Entry">${fmtPrice(j.avg)}</td>
+      <td data-label="TP 1 / TP 2" class="c-long">${fmtPrice(j.tp1)} / ${fmtPrice(j.tp2)}</td>
+      <td data-label="SL Wajib" class="c-short">${fmtPrice(j.sl)}</td>
+      <td data-label="Status">${statusBadge}</td>
     </tr>`;
-  }).join("") : `<tr><td colspan="8" style="color:var(--muted);">Belum ada jurnal sinyal terrekam. Jalankan Scan Top 20 atau tunggu sinyal live.</td></tr>`;
+  }).join("") : `<tr><td colspan="8" class="empty-cell" style="color:var(--muted);">Belum ada jurnal sinyal terrekam. Jalankan Scan Top 20 atau tunggu sinyal live.</td></tr>`;
 }
 
 $("exportCsvBtn")?.addEventListener("click", () => {
@@ -2462,6 +2553,34 @@ $("journalTable")?.addEventListener("click", (e) => {
 });
 
 renderJournalTable();
+
+/* ===== Terminal UI: settings modal + bottom tab panels ===== */
+const settingsModal = $("settingsModal");
+const openSettings = () => settingsModal && settingsModal.classList.add("open");
+const closeSettings = () => settingsModal && settingsModal.classList.remove("open");
+$("settingsBtn")?.addEventListener("click", openSettings);
+$("settingsCloseBtn")?.addEventListener("click", closeSettings);
+settingsModal?.addEventListener("click", (e) => { if (e.target === settingsModal) closeSettings(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettings(); });
+
+/* ===== Help / panduan modal ===== */
+const helpModal = $("helpModal");
+const openHelp = () => helpModal && helpModal.classList.add("open");
+const closeHelp = () => helpModal && helpModal.classList.remove("open");
+$("helpBtn")?.addEventListener("click", openHelp);
+$("helpOpenBtn2")?.addEventListener("click", openHelp);
+$("helpCloseBtn")?.addEventListener("click", closeHelp);
+helpModal?.addEventListener("click", (e) => { if (e.target === helpModal) closeHelp(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeHelp(); });
+
+document.querySelectorAll(".bottom-tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const panel = btn.dataset.bpanel;
+    document.querySelectorAll(".bottom-tab").forEach((b) => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".bottom-panel").forEach((p) => p.classList.toggle("active", p.dataset.bpanel === panel));
+  });
+});
 </script>
+
 </body>
 </html>
