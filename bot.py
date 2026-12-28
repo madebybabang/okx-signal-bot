@@ -286,8 +286,6 @@ def fetch_candles(inst_id: str, bar: str = "15m", limit: int = 300) -> list[dict
     return confirmed if len(confirmed) >= 40 else candles[:-1]
 
 
-# Technical analysis indicators (pure Python)
-
 def calc_sma(values: list[float], period: int) -> list[float | None]:
     out: list[float | None] = [None] * len(values)
     if len(values) < period:
@@ -809,8 +807,6 @@ def process_active_signals(
     return changed
 
 
-# Signal evaluation engine
-
 def evaluate_signal(
     inst_id: str,
     bar: str = "15m",
@@ -855,7 +851,6 @@ def evaluate_signal(
     closes = [c["close"] for c in candles]
     volumes = [c["vol"] for c in candles]
 
-    # LTF Indicators
     ema_fast = calc_ema(closes, 9)
     ema_slow = calc_ema(closes, 21)
     ema_mid = calc_ema(closes, 50)
@@ -867,7 +862,6 @@ def evaluate_signal(
     macd_line, sig_line, macd_hist = calc_macd(closes, 12, 26, 9)
     vwap_val = calc_vwap(candles, lookback=50)
 
-    # Current LTF values
     curr_close = closes[-1]
     curr_open = candles[-1]["open"]
     curr_ts = candles[-1]["ts"]
@@ -882,7 +876,6 @@ def evaluate_signal(
     if curr_trend is None:
         return None, curr_ts, 0, f"{inst_id}: EMA 200 LTF belum siap", None
 
-    # Real MTF EMA 200
     mtf_bull = False
     mtf_bear = False
     if use_mtf_filter:
@@ -915,7 +908,6 @@ def evaluate_signal(
     lookback_candles = candles[-swing_len:]
     swing_low = min(c["low"] for c in lookback_candles)
     swing_high = max(c["high"] for c in lookback_candles)
-
     # Confluence factors (0-7) matching Pine v3.1 ULTRA
     trend_bull = curr_close > curr_trend
     trend_bear = curr_close < curr_trend
