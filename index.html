@@ -1849,13 +1849,29 @@ function drawCharts(a) {
     }).filter(Boolean));
   }
 
-  tv.candleSeries.setMarkers(signals.map(s => ({
+  const markers = signals.map(s => ({
     time: Math.floor(s.ts / 1000) + tzOffsetSec,
     position: s.type === "LONG" ? "belowBar" : "aboveBar",
     color: s.type === "LONG" ? "#34d399" : "#fca5a5",
     shape: s.type === "LONG" ? "arrowUp" : "arrowDown",
     text: `${s.type}${s.score >= 6 ? " A+" : s.score >= 4 ? " ★" : ""}`,
-  })));
+  }));
+
+  // Live bias arrow on the newest candle, skipped when a crossover marker already sits there.
+  const lastCandleTime = Math.floor(candles[candles.length - 1].ts / 1000) + tzOffsetSec;
+  const lastHasSignal = markers.some(m => m.time === lastCandleTime);
+  if (!lastHasSignal && (a.status === "LONG" || a.status === "SHORT")) {
+    const biasLong = a.status === "LONG";
+    markers.push({
+      time: lastCandleTime,
+      position: biasLong ? "belowBar" : "aboveBar",
+      color: biasLong ? "#10b981" : "#ef4444",
+      shape: biasLong ? "arrowUp" : "arrowDown",
+      text: biasLong ? "BIAS BUY" : "BIAS SELL",
+    });
+  }
+
+  tv.candleSeries.setMarkers(markers);
 
   tv.priceLines.forEach(pl => tv.candleSeries.removePriceLine(pl));
   const isTradeOpen = a.trade && (a.trade.status === "AKTIF" || a.trade.status === "TP 1 -> BEP" || a.trade.status === "MENUNGGU");
@@ -1875,10 +1891,10 @@ function drawCharts(a) {
     tv.pairKey = key;
     tv.userScrolling = false;
     const len = candles.length;
-    tv.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - 110), to: len + 4 });
+    tv.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - 110), to: len + 14 });
   } else if (!tv.userScrolling) {
     const len = candles.length;
-    tv.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - 110), to: len + 4 });
+    tv.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - 110), to: len + 14 });
   }
 
   const lastIdx = candles.length - 1;
