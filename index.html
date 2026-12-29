@@ -1656,13 +1656,60 @@ function getPriceFormat(px) {
 
 function updateOhlcBar(timeSec, open, high, low, close, e9, e21, rsiVal) {
   if (!Number.isFinite(close)) return;
-  const dt = new Date(timeSec * 1000).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  const dt = new Date(timeSec * 1000).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const e9t = Number.isFinite(e9) ? fmtPrice(e9) : "-";
   const e21t = Number.isFinite(e21) ? fmtPrice(e21) : "-";
   const rsit = Number.isFinite(rsiVal) ? rsiVal.toFixed(1) : "-";
   const candleCount = state.candles ? state.candles.length : 300;
   const warn = candleCount < 200 ? `<span style="color:var(--wait); font-weight:600; margin-left:8px;">⚠️ Kurang dari 200 bar (${candleCount}), EMA 200 belum akurat</span>` : "";
   $("ohlcBar").innerHTML = `<span>${dt}</span><span>O ${fmtPrice(open)}</span><span>H ${fmtPrice(high)}</span><span>L ${fmtPrice(low)}</span><span>C ${fmtPrice(close)}</span><span style="color:#22d3ee">EMA9 ${e9t}</span><span style="color:#f59e0b">EMA21 ${e21t}</span><span style="color:#a78bfa">RSI ${rsit}</span>${warn}`;
+}
+
+function toWibDate(time) {
+  const sec = typeof time === "number"
+    ? time
+    : Date.UTC(time.year, time.month - 1, time.day) / 1000;
+  return new Date(sec * 1000);
+}
+
+function formatWibCrosshair(time) {
+  return toWibDate(time).toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+}
+
+function formatWibTick(time, tickMarkType) {
+  const d = toWibDate(time);
+  const TMT = LightweightCharts.TickMarkType;
+  if (tickMarkType === TMT.Year) {
+    return d.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", year: "numeric" });
+  }
+  if (tickMarkType === TMT.Month) {
+    return d.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", month: "short", year: "numeric" });
+  }
+  if (tickMarkType === TMT.DayOfMonth) {
+    return d.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short" });
+  }
+  if (tickMarkType === TMT.TimeWithSeconds) {
+    return d.toLocaleTimeString("id-ID", {
+      timeZone: "Asia/Jakarta",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+  }
+  return d.toLocaleTimeString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
 }
 
 function ensureTVCharts() {
@@ -1678,15 +1725,20 @@ function ensureTVCharts() {
     vertLines: { color: "rgba(30, 41, 59, 0.55)" },
     horzLines: { color: "rgba(30, 41, 59, 0.55)" },
   };
+  const commonLocalization = {
+    locale: "id-ID",
+    timeFormatter: formatWibCrosshair,
+  };
 
   tv.chart = LightweightCharts.createChart(priceEl, {
     width: priceEl.clientWidth || 320,
     height: priceEl.clientHeight || 300,
     layout: commonLayout,
     grid: commonGrid,
+    localization: commonLocalization,
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
     rightPriceScale: { borderColor: "#1e293b", scaleMargins: { top: 0.1, bottom: 0.1 } },
-    timeScale: { borderColor: "#1e293b", timeVisible: true, secondsVisible: false, rightOffset: 6 },
+    timeScale: { borderColor: "#1e293b", timeVisible: true, secondsVisible: false, rightOffset: 6, tickMarkFormatter: formatWibTick },
     handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
     handleScale: { axisPressedMouseMove: { time: true, price: true }, mouseWheel: true, pinch: true },
   });
@@ -1714,9 +1766,10 @@ function ensureTVCharts() {
     height: rsiEl.clientHeight || 95,
     layout: commonLayout,
     grid: commonGrid,
+    localization: commonLocalization,
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
     rightPriceScale: { borderColor: "#1e293b", scaleMargins: { top: 0.1, bottom: 0.1 } },
-    timeScale: { borderColor: "#1e293b", visible: false, rightOffset: 6 },
+    timeScale: { borderColor: "#1e293b", visible: false, rightOffset: 6, tickMarkFormatter: formatWibTick },
     handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
     handleScale: { axisPressedMouseMove: { time: true, price: false }, mouseWheel: true, pinch: true },
   });
@@ -2038,7 +2091,7 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   $("sigCount").textContent = `${a.signals.length} sinyal`;
   $("signalTable").innerHTML = recent.length
     ? recent.map(s => {
-        const dt = new Date(s.ts).toLocaleString("id-ID", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+        const dt = new Date(s.ts).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
         return `<tr>
           <td data-label="Waktu">${dt}</td>
           <td data-label="Arah"><span class="tag ${s.type}">${s.type === "LONG" ? "▲ LONG" : "▼ SHORT"}</span></td>
