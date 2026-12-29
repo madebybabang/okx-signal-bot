@@ -314,7 +314,7 @@ def calc_ema(values: list[float], period: int) -> list[float | None]:
 
 def calc_rsi(values: list[float], period: int = 14) -> list[float | None]:
     out: list[float | None] = [None] * len(values)
-    if len(values) <= period:
+    if period <= 0 or len(values) <= period:
         return out
     gains, losses = 0.0, 0.0
     for i in range(1, period + 1):
@@ -598,6 +598,7 @@ def load_bot_state(state_file: str) -> dict:
     today_wib = datetime.now(WIB).strftime("%Y-%m-%d")
     default_state = {
         "last_alerted": {},
+        "last_alert_time": {},
         "active_signals": [],
         "daily_sl": {"date": today_wib, "count": 0},
     }
@@ -609,6 +610,7 @@ def load_bot_state(state_file: str) -> dict:
         if not isinstance(data, dict):
             return default_state
         data.setdefault("last_alerted", {})
+        data.setdefault("last_alert_time", {})
         data.setdefault("active_signals", [])
         ds = data.setdefault("daily_sl", {"date": today_wib, "count": 0})
         if ds.get("date") != today_wib:
@@ -1653,6 +1655,7 @@ def main() -> None:
 
     bot_state = load_bot_state(args.state_file)
     last_alerted = bot_state.setdefault("last_alerted", {})
+    last_alert_time = bot_state.setdefault("last_alert_time", {})
     last_pairs_refresh = time.monotonic()
 
     margin_usd = args.balance * (args.alloc_pct / 100.0)
@@ -1679,7 +1682,7 @@ def main() -> None:
 
     alert_lock = threading.Lock()
     bar_ms = BAR_TO_MS.get(args.timeframe, 900_000)
-    cooldown_ms = max(args.cooldown, 0) * bar_ms
+    cooldown_sec = max(args.cooldown, 0) * (bar_ms / 1000.0)
 
     def scan_one(inst_id: str) -> tuple[str, str | None, int | None, str, dict | None]:
         pair_lev = args.leverage if inst_id.endswith("-SWAP") else 1.0
@@ -1712,6 +1715,11 @@ def main() -> None:
                     pairs = refreshed
                 last_pairs_refresh = time.monotonic()
 
+            today_wib = datetime.now(WIB).strftime("%Y-%m-%d")
+            if bot_state.get("daily_sl", {}).get("date") != today_wib:
+                bot_state["daily_sl"] = {"date": today_wib, "count": 0}
+                save_bot_state(args.state_file, bot_state)
+
             daily_sl_count = int(bot_state.get("daily_sl", {}).get("count", 0))
             if daily_sl_count >= args.daily_sl:
                 print(f"[STOP] Batas maksimal SL harian tercapai ({daily_sl_count}/{args.daily_sl}). Bot berhenti scan baru hari ini...")
@@ -1741,12 +1749,15 @@ def main() -> None:
                         if signal and candle_ts and meta:
                             with alert_lock:
                                 prev_ts = last_alerted.get(inst_id)
-                                if prev_ts is not None and (candle_ts - prev_ts) < cooldown_ms:
+                                prev_time = last_alert_time.get(inst_id)
+                                now_epoch = time.time()
+                                if prev_time is not None and (now_epoch - prev_time) < cooldown_sec:
                                     if not quiet_mode:
                                         print(f"[COOLDOWN] {inst_id}: sinyal {signal} dilewati (anti-spam)")
                                     continue
                                 if prev_ts != candle_ts:
                                     last_alerted[inst_id] = candle_ts
+                                    last_alert_time[inst_id] = now_epoch
                                     signals_found += 1
                                     bot_state.setdefault("active_signals", []).append(meta)
                                     save_bot_state(args.state_file, bot_state)
