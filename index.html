@@ -1857,11 +1857,14 @@ function drawCharts(a) {
     text: `${s.type}${s.score >= 6 ? " A+" : s.score >= 4 ? " ★" : ""}`,
   }));
 
-  // Live bias arrow on the newest candle, skipped when a crossover marker already sits there.
+  // Bias arrow on the newest candle, skipped when a crossover marker already sits there.
+  // A locked trade direction wins over the raw EMA bias so the arrow matches the header and right panel.
+  const hasLocked = a.trade && a.trade.entry1 !== null;
+  const biasDir = hasLocked ? a.trade.dir : a.status;
   const lastCandleTime = Math.floor(candles[candles.length - 1].ts / 1000) + tzOffsetSec;
   const lastHasSignal = markers.some(m => m.time === lastCandleTime);
-  if (!lastHasSignal && (a.status === "LONG" || a.status === "SHORT")) {
-    const biasLong = a.status === "LONG";
+  if (!lastHasSignal && (biasDir === "LONG" || biasDir === "SHORT")) {
+    const biasLong = biasDir === "LONG";
     markers.push({
       time: lastCandleTime,
       position: biasLong ? "belowBar" : "aboveBar",
