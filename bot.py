@@ -621,16 +621,44 @@ def load_bot_state(state_file: str) -> dict:
         return default_state
 
 
+_STATE_SAVE_LOCK = threading.Lock()
+_LAST_SAVED_STATE: dict[str, str] = {}
+_CSV_LOCK = threading.Lock()
+CSV_MAX_BYTES = 10 * 1024 * 1024
+ALERT_TTL_SEC = 86400.0
+SIGNAL_MAX_AGE_HOURS = 72.0
+
+
 def save_bot_state(state_file: str, state: dict) -> None:
     if not state_file:
         return
-    tmp_path = f"{state_file}.tmp"
     try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=2)
-        os.replace(tmp_path, state_file)
+        payload = json.dumps(state, indent=2, sort_keys=True)
     except Exception as e:
-        print(f"[WARN] Gagal menyimpan state {state_file}: {e}")
+        print(f"[WARN] Gagal serialisasi state {state_file}: {e}")
+        return
+
+    with _STATE_SAVE_LOCK:
+        if _LAST_SAVED_STATE.get(state_file) == payload:
+            return
+        parent_dir = os.path.dirname(os.path.abspath(state_file))
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
+        tmp_path = f"{state_file}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                f.write(payload)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_path, state_file)
+            _LAST_SAVED_STATE[state_file] = payload
+        except Exception as e:
+            print(f"[WARN] Gagal menyimpan state {state_file}: {e}")
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except OSError:
+                pass
 
 
 def append_signal_csv(csv_path: str, row: dict) -> None:
@@ -640,15 +668,18 @@ def append_signal_csv(csv_path: str, row: dict) -> None:
         "timestamp_wib", "event", "inst_id", "timeframe", "direction",
         "score", "price", "entry1", "entry2", "avg_entry", "sl", "tp1", "tp2", "note",
     ]
-    file_exists = os.path.exists(csv_path) and os.path.getsize(csv_path) > 0
-    try:
-        with open(csv_path, "a", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            if not file_exists:
-                writer.writeheader()
-            writer.writerow({k: row.get(k, "") for k in fieldnames})
-    except Exception as e:
-        print(f"[WARN] Gagal menulis log CSV {csv_path}: {e}")
+    with _CSV_LOCK:
+        try:
+            if os.path.exists(csv_path) and os.path.getsize(csv_path) >= CSV_MAX_BYTES:
+                os.replace(csv_path, f"{csv_path}.bak")
+            file_exists = os.path.exists(csv_path) and os.path.getsize(csv_path) > 0
+            with open(csv_path, "a", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=fieldnames)
+                if not file_exists:
+                    writer.writeheader()
+                writer.writerow({k: row.get(k, "") for k in fieldnames})
+        except Exception as e:
+            print(f"[WARN] Gagal menulis log CSV {csv_path}: {e}")
 
 
 def process_active_signals(
@@ -659,27 +690,37 @@ def process_active_signals(
     discord_url: str,
     custom_webhook_url: str,
     csv_path: str,
+    max_age_hours: float = SIGNAL_MAX_AGE_HOURS,
 ) -> bool:
     """
-    Checks open tracked signals against latest market prices for TP1->BEP, TP2, or SL hits.
+    Checks open tracked signals against latest market prices for TP1->BEP, TP2, SL, or EXPIRED hits.
     Returns True if state changed.
     """
     active = state.get("active_signals", [])
-    if not active or not prices_map:
+    if not active:
         return False
 
     today_wib = datetime.now(WIB).strftime("%Y-%m-%d")
     if state.get("daily_sl", {}).get("date") != today_wib:
         state["daily_sl"] = {"date": today_wib, "count": 0}
 
+    now_epoch_ms = time.time() * 1000.0
+    max_age_ms = max(max_age_hours, 0.0) * 3600.0 * 1000.0
     now_wib = datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S WIB")
     remaining: list[dict] = []
     changed = False
 
     for sig in active:
         iid = sig["inst_id"]
-        px = prices_map.get(iid)
-        if not px:
+        px = prices_map.get(iid) if prices_map else None
+        opened_ts = sig.get("opened_ts")
+        if opened_ts is None:
+            sig["opened_ts"] = int(now_epoch_ms)
+            opened_ts = sig["opened_ts"]
+            changed = True
+        is_expired = max_age_ms > 0 and (now_epoch_ms - float(opened_ts)) >= max_age_ms
+
+        if not px and not is_expired:
             remaining.append(sig)
             continue
 
@@ -692,32 +733,38 @@ def process_active_signals(
         event: str | None = None
         note = ""
 
-        if direction == "LONG":
-            if status == "OPEN":
-                if px <= sl:
-                    event = "SL_HIT"
-                elif px >= tp2:
-                    event = "TP2_HIT"
-                elif px >= tp1:
-                    event = "TP1_BEP"
-            elif status == "TP1_BEP":
-                if px >= tp2:
-                    event = "TP2_HIT"
-                elif px <= avg_e:
-                    event = "BEP_HIT"
-        else:  # SHORT
-            if status == "OPEN":
-                if px >= sl:
-                    event = "SL_HIT"
-                elif px <= tp2:
-                    event = "TP2_HIT"
-                elif px <= tp1:
-                    event = "TP1_BEP"
-            elif status == "TP1_BEP":
-                if px <= tp2:
-                    event = "TP2_HIT"
-                elif px >= avg_e:
-                    event = "BEP_HIT"
+        if px:
+            if direction == "LONG":
+                if status == "OPEN":
+                    if px <= sl:
+                        event = "SL_HIT"
+                    elif px >= tp2:
+                        event = "TP2_HIT"
+                    elif px >= tp1:
+                        event = "TP1_BEP"
+                elif status == "TP1_BEP":
+                    if px >= tp2:
+                        event = "TP2_HIT"
+                    elif px <= avg_e:
+                        event = "BEP_HIT"
+            else:  # SHORT
+                if status == "OPEN":
+                    if px >= sl:
+                        event = "SL_HIT"
+                    elif px <= tp2:
+                        event = "TP2_HIT"
+                    elif px <= tp1:
+                        event = "TP1_BEP"
+                elif status == "TP1_BEP":
+                    if px <= tp2:
+                        event = "TP2_HIT"
+                    elif px >= avg_e:
+                        event = "BEP_HIT"
+
+        if not event and is_expired:
+            event = "EXPIRED"
+            if not px:
+                px = float(sig.get("price") or avg_e)
 
         if not event:
             remaining.append(sig)
@@ -758,6 +805,16 @@ def process_active_signals(
             )
             color = 15844367
             note = "Ditutup di BEP setelah TP1"
+        elif event == "EXPIRED":
+            title = f"⏱️ EXPIRED — {iid} ({sig['direction']})"
+            msg = (
+                f"<b>⏱️ EXPIRED — {iid} ({sig['bar']})</b>\n"
+                f"Arah: <b>{direction}</b> | Harga: <b>{fmt_price(px)}</b>\n"
+                f"Sinyal melewati batas waktu {max_age_hours:g} jam tanpa menyentuh TP/SL dan dikeluarkan dari pelacakan.\n"
+                f"<i>{now_wib}</i>"
+            )
+            color = 9807270
+            note = f"Kedaluwarsa > {max_age_hours:g} jam"
         else:  # SL_HIT
             state["daily_sl"]["count"] = int(state["daily_sl"].get("count", 0)) + 1
             title = f"🛑 SL HIT — {iid} ({sig['direction']})"
@@ -1725,6 +1782,25 @@ def main() -> None:
                 print(f"[STOP] Batas maksimal SL harian tercapai ({daily_sl_count}/{args.daily_sl}). Bot berhenti scan baru hari ini...")
                 time.sleep(60)
                 continue
+
+            # Prune stale alert entries past cooldown and 24h TTL to prevent unbounded memory growth
+            now_epoch = time.time()
+            alert_ttl_sec = max(ALERT_TTL_SEC, cooldown_sec)
+            with alert_lock:
+                expired_alert_keys = [
+                    k for k, ts in last_alert_time.items()
+                    if (now_epoch - float(ts)) >= alert_ttl_sec
+                ]
+                stale_alerted_keys = [
+                    k for k, cts in last_alerted.items()
+                    if k in expired_alert_keys or (k not in last_alert_time and (now_epoch * 1000.0 - float(cts)) >= alert_ttl_sec * 1000.0)
+                ]
+                for k in expired_alert_keys:
+                    last_alert_time.pop(k, None)
+                for k in stale_alerted_keys:
+                    last_alerted.pop(k, None)
+            if expired_alert_keys or stale_alerted_keys:
+                save_bot_state(args.state_file, bot_state)
 
             # 1. Track active signals with latest price batch fetch
             all_tracked = bot_state.get("active_signals", [])
