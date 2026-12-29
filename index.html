@@ -1430,27 +1430,31 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
 
   const activeScore = status === "SHORT" ? bearScore : bullScore;
 
-  // Dynamic ATR levels synced with bot.py & Pine v3.3
-  const swingSlice = candles.slice(-8);
+  // Dynamic ATR levels synced with bot.py & Pine v3.3.
+  // BIAS projection anchors on the last closed candle so Entry/TP/SL stay fixed while the running candle ticks.
+  const projIdx = Math.max(0, candles.length - 2);
+  const projBar = candles[projIdx];
+  const projATR = atr[projIdx] || projBar.close * 0.015;
+  const swingSlice = candles.slice(Math.max(0, projIdx - 7), projIdx + 1);
   const swingLow = Math.min(...swingSlice.map(c => c.low));
   const swingHigh = Math.max(...swingSlice.map(c => c.high));
 
   let e1, e2, avgE, sl, tp1, tp2, risk;
   if (status === "SHORT") {
-    e1 = last.close + lastATR * 0.25;
-    e2 = last.close + lastATR * 1.50;
+    e1 = projBar.close + projATR * 0.25;
+    e2 = projBar.close + projATR * 1.50;
     avgE = (e1 + e2) / 2;
-    const slRaw = Math.max(swingHigh + lastATR * 0.2, avgE + lastATR * 1.50);
-    risk = Math.max(slRaw - avgE, lastATR * 0.8);
+    const slRaw = Math.max(swingHigh + projATR * 0.2, avgE + projATR * 1.50);
+    risk = Math.max(slRaw - avgE, projATR * 0.8);
     sl = avgE + risk;
     tp1 = avgE - risk * 1.20;
     tp2 = avgE - risk * 2.20;
   } else {
-    e1 = Math.max(last.close - lastATR * 0.25, 1e-10);
-    e2 = Math.max(last.close - lastATR * 1.50, 1e-10);
+    e1 = Math.max(projBar.close - projATR * 0.25, 1e-10);
+    e2 = Math.max(projBar.close - projATR * 1.50, 1e-10);
     avgE = (e1 + e2) / 2;
-    const slRaw = Math.max(Math.min(swingLow - lastATR * 0.2, avgE - lastATR * 1.50), 1e-10);
-    risk = Math.max(avgE - slRaw, lastATR * 0.8);
+    const slRaw = Math.max(Math.min(swingLow - projATR * 0.2, avgE - projATR * 1.50), 1e-10);
+    risk = Math.max(avgE - slRaw, projATR * 0.8);
     sl = Math.max(avgE - risk, 1e-10);
     tp1 = avgE + risk * 1.20;
     tp2 = avgE + risk * 2.20;
@@ -1857,20 +1861,24 @@ function drawCharts(a) {
     text: `${s.type}${s.score >= 6 ? " A+" : s.score >= 4 ? " ★" : ""}`,
   }));
 
-  // Bias arrow on the newest candle, skipped when a crossover marker already sits there.
-  // A locked trade direction wins over the raw EMA bias so the arrow matches the header and right panel.
+  // Bias arrow on the newest candle, skipped when a crossover marker already sits there or the locked trade has finished.
+  // A locked direction wins over raw EMA bias; after TP1 the label notes the BEP-protected runner.
   const hasLocked = a.trade && a.trade.entry1 !== null;
   const biasDir = hasLocked ? a.trade.dir : a.status;
+  const tradeDone = hasLocked && (a.trade.status === "TP 2 HIT" || a.trade.status === "KENA SL" || a.trade.status === "BEP EXIT");
   const lastCandleTime = Math.floor(candles[candles.length - 1].ts / 1000) + tzOffsetSec;
   const lastHasSignal = markers.some(m => m.time === lastCandleTime);
-  if (!lastHasSignal && (biasDir === "LONG" || biasDir === "SHORT")) {
+  if (!lastHasSignal && !tradeDone && (biasDir === "LONG" || biasDir === "SHORT")) {
     const biasLong = biasDir === "LONG";
+    const biasText = hasLocked && a.trade.status === "TP 1 -> BEP"
+      ? "TP1 HIT · BEP"
+      : (biasLong ? "BIAS BUY" : "BIAS SELL");
     markers.push({
       time: lastCandleTime,
       position: biasLong ? "belowBar" : "aboveBar",
       color: biasLong ? "#10b981" : "#ef4444",
       shape: biasLong ? "arrowUp" : "arrowDown",
-      text: biasLong ? "BIAS BUY" : "BIAS SELL",
+      text: biasText,
     });
   }
 
