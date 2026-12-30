@@ -274,7 +274,7 @@
     body.light-theme .dir-pill.WAIT, body.light-theme .tag.SW { background: rgba(245, 158, 11, 0.18); color: #b45309; }
 
     /* ===== Panels & Chart ===== */
-    .panel { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; min-width: 0; }
+    .panel, .card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; min-width: 0; }
     .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap; }
     .panel-title { font-size: 13px; font-weight: 700; }
     .legend { display: flex; gap: 10px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
@@ -867,9 +867,11 @@
       </div>
     </div>
 
-    <details class="acc" data-mob="settings" open>
-      <summary>🧮 Kalkulator Modal / Risiko</summary>
-      <div class="acc-body">
+    <div class="card panel" data-mob="chart">
+      <div class="panel-head">
+        <div class="panel-title">🧮 Kalkulator Modal / Risiko</div>
+      </div>
+      <div class="acc-body" style="padding: 0;">
         <label class="field">
           <span>Modal USDT (0 = Universal)</span>
           <input id="capitalInput" class="input" type="number" value="0" min="0" step="5" />
@@ -906,7 +908,7 @@
           </div>
         </div>
       </div>
-    </details>
+    </div>
 
     <div class="panel" data-mob="chart">
       <div class="panel-head">
@@ -2782,10 +2784,6 @@ $("refreshBtn").addEventListener("click", () => {
 });
 $("pairInput").addEventListener("change", updateChart);
 ["capitalInput", "allocInput", "levInput"].forEach(id => $(id).addEventListener("change", updateChart));
-
-// Risk calculator panel must always be expanded on load.
-const riskCalcPanel = $("riskCapitalInput")?.closest("details.acc");
-if (riskCalcPanel) riskCalcPanel.open = true;
 
 const savedRiskCapital = localStorage.getItem("okx_risk_capital");
 const savedMaxRiskPct = localStorage.getItem("okx_max_risk_pct");
