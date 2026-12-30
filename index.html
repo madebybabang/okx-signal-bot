@@ -2783,6 +2783,10 @@ $("refreshBtn").addEventListener("click", () => {
 $("pairInput").addEventListener("change", updateChart);
 ["capitalInput", "allocInput", "levInput"].forEach(id => $(id).addEventListener("change", updateChart));
 
+// Risk calculator panel must always be expanded on load.
+const riskCalcPanel = $("riskCapitalInput")?.closest("details.acc");
+if (riskCalcPanel) riskCalcPanel.open = true;
+
 const savedRiskCapital = localStorage.getItem("okx_risk_capital");
 const savedMaxRiskPct = localStorage.getItem("okx_max_risk_pct");
 if (savedRiskCapital !== null && $("riskCapitalInput")) $("riskCapitalInput").value = savedRiskCapital;
