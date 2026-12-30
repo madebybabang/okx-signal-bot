@@ -421,6 +421,15 @@
     details.acc[open] > summary::after { content: "▴"; }
     .acc-body { padding: 0 14px 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
     .acc-body .field.wide { grid-column: 1 / -1; }
+    .risk-divider { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 10px; margin-top: 2px; display: flex; flex-direction: column; gap: 8px; }
+    .risk-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .risk-summary { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
+    .risk-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11.5px; color: var(--muted); }
+    .risk-row strong { color: var(--text); font-weight: 700; }
+    .risk-row.total strong { color: var(--accent); font-size: 13px; }
+    .risk-row.loss strong { color: var(--short); }
+    .risk-note { font-size: 11px; color: var(--dim); line-height: 1.35; }
+    .sound-icon { width: 15px; height: 15px; display: block; }
     .field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
     .field.row { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
     .field input, .field select { width: 100%; text-align: left; }
@@ -673,6 +682,15 @@
       <option value="30">30s</option>
       <option value="60">60s</option>
     </select>
+    <button type="button" id="soundBtn" class="btn icon-btn" aria-label="Suara Notifikasi Sinyal: AKTIF" aria-pressed="true" title="Suara Notifikasi Sinyal">
+      <svg class="sound-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+        <path id="soundWave1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path id="soundWave2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        <line id="soundMuteLine" x1="23" y1="9" x2="17" y2="15" class="hidden"></line>
+        <line id="soundMuteLine2" x1="17" y1="9" x2="23" y2="15" class="hidden"></line>
+      </svg>
+    </button>
     <button type="button" id="themeBtn" class="btn" aria-label="Ganti Tema">🌙 Dark</button>
     <button type="button" id="helpBtn" class="btn icon-btn" aria-label="Bantuan & Panduan" title="Bantuan & Panduan">?</button>
     <button type="button" id="settingsBtn" class="btn icon-btn" aria-label="Pengaturan">⚙️</button>
@@ -850,7 +868,7 @@
     </div>
 
     <details class="acc" data-mob="settings" open>
-      <summary>🧮 Kalkulator Modal / Leverage</summary>
+      <summary>🧮 Kalkulator Modal / Risiko</summary>
       <div class="acc-body">
         <label class="field">
           <span>Modal USDT (0 = Universal)</span>
@@ -868,6 +886,25 @@
           <span>Pair Custom</span>
           <input id="pairInput" class="input" value="BTC-USDT-SWAP" />
         </label>
+        <div class="risk-divider">
+          <div class="risk-inputs">
+            <label class="field">
+              <span>Total Modal ($)</span>
+              <input id="riskCapitalInput" class="input" type="number" value="100" min="0" step="10" />
+            </label>
+            <label class="field">
+              <span>Maks Risiko (%)</span>
+              <input id="maxRiskPctInput" class="input" type="number" value="1" min="0.1" max="100" step="0.1" />
+            </label>
+          </div>
+          <div class="risk-summary" id="riskSummary" aria-live="polite">
+            <div class="risk-row total"><span>Ukuran Posisi Disarankan ($)</span><strong id="riskPosSize">-</strong></div>
+            <div class="risk-row"><span>Entry 1 (50%)</span><strong id="riskEntry1">-</strong></div>
+            <div class="risk-row"><span>Entry 2 (50%)</span><strong id="riskEntry2">-</strong></div>
+            <div class="risk-row loss"><span>Est. Kerugian jika Stop Loss</span><strong id="riskLossUsd">-</strong></div>
+            <div class="risk-note" id="riskNote">Menunggu data harga dan Stop Loss.</div>
+          </div>
+        </div>
       </div>
     </details>
 
@@ -965,6 +1002,7 @@ const state = {
   tab: "all",
   auto: localStorage.getItem("okx_auto") !== "false",
   alertOn: localStorage.getItem("okx_alert") !== "false",
+  soundOn: localStorage.getItem("okx_sound_on") !== "false",
   autoSec: Number(localStorage.getItem("okx_auto_sec") || 20),
   countdown: Number(localStorage.getItem("okx_auto_sec") || 20),
   tickers: [],
@@ -1005,29 +1043,89 @@ $("installBtn").addEventListener("click", async () => {
   $("installBtn").classList.add("hidden");
 });
 
-function playSignalBeep(dir) {
+function playSignalBeep(dir, force = false) {
+  if (!force && !state.soundOn) return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
     const now = ctx.currentTime;
-    if (dir === "LONG") {
-      osc.frequency.setValueAtTime(523.25, now);
-      osc.frequency.setValueAtTime(659.25, now + 0.11);
-    } else {
-      osc.frequency.setValueAtTime(587.33, now);
-      osc.frequency.setValueAtTime(440.0, now + 0.11);
-    }
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.3);
+    const notes = dir === "LONG" ? [523.25, 659.25] : [493.88, 392.0];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      const t0 = now + idx * 0.13;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.06, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.36);
+    });
   } catch (_) {}
+}
+
+function updateSoundUI() {
+  const btn = $("soundBtn");
+  if (!btn) return;
+  btn.setAttribute("aria-pressed", String(state.soundOn));
+  btn.setAttribute("aria-label", `Suara Notifikasi Sinyal: ${state.soundOn ? "AKTIF" : "MATI"}`);
+  btn.title = state.soundOn ? "Suara Sinyal: AKTIF (klik untuk senyapkan)" : "Suara Sinyal: MATI (klik untuk aktifkan)";
+  $("soundWave1")?.classList.toggle("hidden", !state.soundOn);
+  $("soundWave2")?.classList.toggle("hidden", !state.soundOn);
+  $("soundMuteLine")?.classList.toggle("hidden", state.soundOn);
+  $("soundMuteLine2")?.classList.toggle("hidden", state.soundOn);
+}
+
+function renderRiskCalculator(a) {
+  const capEl = $("riskCapitalInput");
+  const riskEl = $("maxRiskPctInput");
+  if (!capEl || !riskEl) return;
+  const modal = Math.max(0, Number(capEl.value) || 0);
+  const riskPct = Math.max(0, Math.min(100, Number(riskEl.value) || 0));
+  const posEl = $("riskPosSize");
+  const e1El = $("riskEntry1");
+  const e2El = $("riskEntry2");
+  const lossEl = $("riskLossUsd");
+  const noteEl = $("riskNote");
+  if (!a || !Number.isFinite(a.avgE) || !Number.isFinite(a.sl) || a.avgE <= 0) {
+    posEl.textContent = "-";
+    e1El.textContent = "-";
+    e2El.textContent = "-";
+    lossEl.textContent = "-";
+    noteEl.textContent = "Menunggu data harga dan Stop Loss.";
+    return;
+  }
+  const isBep = a.trade && a.trade.status === "TP 1 -> BEP";
+  const slDistPct = Math.abs(a.avgE - a.sl) / a.avgE;
+  if (modal <= 0 || riskPct <= 0) {
+    posEl.textContent = "$0.00";
+    e1El.textContent = "$0.00";
+    e2El.textContent = "$0.00";
+    lossEl.textContent = "$0.00";
+    noteEl.textContent = "Masukkan Total Modal ($) dan Maks Risiko (%) lebih dari 0.";
+    return;
+  }
+  if (isBep || slDistPct <= 0.00001) {
+    posEl.textContent = "BEP";
+    e1El.textContent = "-";
+    e2El.textContent = "-";
+    lossEl.textContent = "$0.00";
+    noteEl.textContent = "Stop Loss sudah berada di BEP (rata-rata Entry). Risiko $0.00.";
+    return;
+  }
+  const riskUsd = modal * (riskPct / 100);
+  const posSize = riskUsd / slDistPct;
+  const half = posSize / 2;
+  posEl.textContent = `$${posSize.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  e1El.textContent = `$${half.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  e2El.textContent = `$${half.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  lossEl.textContent = `-$${riskUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  noteEl.textContent = `Jarak rata-rata Entry ke Stop Loss: ${(slDistPct * 100).toFixed(2)}%`;
 }
 
 function triggerSignalAlert(pair, tf, dir, score, price, ts, reasonText = "") {
@@ -2101,6 +2199,7 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
 
   drawCharts(a);
   renderMtfAndWinLoss(candles, a.signals);
+  renderRiskCalculator(a);
 
   const recent = a.signals.slice().reverse().slice(0, 8);
   $("sigCount").textContent = `${a.signals.length} sinyal`;
@@ -2200,8 +2299,13 @@ async function runQuickScan() {
       const candles = await fetchOKXCandles(t.instId, state.tf);
       const a = analyzeCandles(candles, [], state.htfBar);
       state.scanResults.set(t.instId, { dir: a.status, score: a.activeScore, adx: a.lastADX });
-      if (a.isFreshCross && a.activeScore >= 4) {
-        triggerSignalAlert(t.instId, state.tf, a.status, a.activeScore, a.last.close, a.last.ts, "Scan Top 20");
+      const isFav = state.favs.has(t.instId);
+      const hasActiveSig = a.trade && a.trade.status === "AKTIF";
+      if ((a.isFreshCross && a.activeScore >= 4) || (hasActiveSig && (isFav || a.trade.score >= 4))) {
+        const lastSigTs = a.signals.length ? a.signals[a.signals.length - 1].ts : a.last.ts;
+        const sigDir = hasActiveSig ? a.trade.dir : a.status;
+        const sigScore = hasActiveSig ? a.trade.score : a.activeScore;
+        triggerSignalAlert(t.instId, state.tf, sigDir, sigScore, a.last.close, lastSigTs, isFav ? "Favorit · AKTIF" : "Scan Top 20");
       }
     } catch (_) {}
   }
@@ -2389,6 +2493,32 @@ $("refreshBtn").addEventListener("click", () => {
 });
 $("pairInput").addEventListener("change", updateChart);
 ["capitalInput", "allocInput", "levInput"].forEach(id => $(id).addEventListener("change", updateChart));
+
+const savedRiskCapital = localStorage.getItem("okx_risk_capital");
+const savedMaxRiskPct = localStorage.getItem("okx_max_risk_pct");
+if (savedRiskCapital !== null && $("riskCapitalInput")) $("riskCapitalInput").value = savedRiskCapital;
+if (savedMaxRiskPct !== null && $("maxRiskPctInput")) $("maxRiskPctInput").value = savedMaxRiskPct;
+$("riskCapitalInput")?.addEventListener("input", (e) => {
+  localStorage.setItem("okx_risk_capital", e.target.value);
+  renderRiskCalculator(state.lastAnalysis);
+});
+$("maxRiskPctInput")?.addEventListener("input", (e) => {
+  localStorage.setItem("okx_max_risk_pct", e.target.value);
+  renderRiskCalculator(state.lastAnalysis);
+});
+
+updateSoundUI();
+$("soundBtn")?.addEventListener("click", async () => {
+  state.soundOn = !state.soundOn;
+  localStorage.setItem("okx_sound_on", String(state.soundOn));
+  updateSoundUI();
+  if (state.soundOn) {
+    if ("Notification" in window && Notification.permission === "default") {
+      try { await Notification.requestPermission(); } catch (_) {}
+    }
+    playSignalBeep("LONG", true);
+  }
+});
 
 function updateAutoLabel() {
   $("autoBtn").textContent = state.auto ? `Otomatis: AKTIF (${state.countdown} detik)` : "Otomatis: NONAKTIF";
