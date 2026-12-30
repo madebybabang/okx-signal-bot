@@ -1355,6 +1355,31 @@ function normalizePair(raw, ex = state.exchange) {
   return `${cleaned}USDT`;
 }
 
+// Ticker non-kripto (TradFi, komoditas, indeks saham, forex) yang ikut terdaftar di
+// Bybit/Binance tapi bukan aset kripto murni. Dicocokkan persis pada base symbol agar
+// koin kripto dengan nama mirip (mis. XAUT, EURT) tidak ikut terbuang.
+const NON_CRYPTO_TICKERS = new Set([
+  "XAU", "XAG", "XPT", "XPD",
+  "SOXL", "NVDA", "TSLA", "AAPL", "MSFT", "AMZN", "GOOGL", "META",
+  "NFLX", "COIN", "MSTR", "AMD", "INTC", "AVGO",
+  "SPY", "QQQ", "NAS100", "US30", "US500", "US2000", "DJI", "VIX",
+  "EUR", "GBP", "JPY", "AUD", "CHF", "CAD", "NZD", "CNH",
+]);
+
+function baseTicker(instId) {
+  const s = String(instId || "").trim().toUpperCase().replace(/-SWAP$/, "");
+  if (s.includes("-")) return s.split("-")[0];
+  for (const quote of ["USDT", "USDC", "USD", "BTC", "ETH"]) {
+    if (s.endsWith(quote) && s.length > quote.length) return s.slice(0, -quote.length);
+  }
+  return s;
+}
+
+// Hanya menyaring daftar & auto-scan; pair yang diketik manual tetap bisa dibuka.
+function isNonCryptoPair(instId) {
+  return NON_CRYPTO_TICKERS.has(baseTicker(instId));
+}
+
 // Technical Indicators (Aligned with bot.py & Pine v3.3)
 function calcEMA(values, period) {
   const k = 2 / (period + 1);
@@ -1592,7 +1617,7 @@ async function fetchExchangeTickers(ex = state.exchange) {
     const json = await fetchBybitJson("/v5/market/tickers?category=linear");
     const list = json.result && Array.isArray(json.result.list) ? json.result.list : [];
     return list
-      .filter(t => t.symbol && t.symbol.endsWith("USDT") && !t.symbol.includes("-") && Number(t.turnover24h || t.volume24h || 0) > 0)
+      .filter(t => t.symbol && t.symbol.endsWith("USDT") && !t.symbol.includes("-") && !isNonCryptoPair(t.symbol) && Number(t.turnover24h || t.volume24h || 0) > 0)
       .map(t => ({
         instId: t.symbol,
         instType: "SWAP",
@@ -1608,7 +1633,7 @@ async function fetchExchangeTickers(ex = state.exchange) {
     const list = await res.json();
     if (!Array.isArray(list)) throw new Error("Invalid Binance response");
     return list
-      .filter(t => t.symbol && t.symbol.endsWith("USDT") && !t.symbol.includes("_") && Number(t.quoteVolume || 0) > 0)
+      .filter(t => t.symbol && t.symbol.endsWith("USDT") && !t.symbol.includes("_") && !isNonCryptoPair(t.symbol) && Number(t.quoteVolume || 0) > 0)
       .map(t => ({
         instId: t.symbol,
         instType: "SWAP",
@@ -1623,7 +1648,7 @@ async function fetchExchangeTickers(ex = state.exchange) {
     fetch("https://www.okx.com/api/v5/market/tickers?instType=SPOT").then(r => r.json()),
   ]);
   const parse = (arr, instType) => (arr || [])
-    .filter(t => Number(t.volCcy24h || 0) > 0 && t.instId.includes("-USDT"))
+    .filter(t => Number(t.volCcy24h || 0) > 0 && t.instId.includes("-USDT") && !isNonCryptoPair(t.instId))
     .map(t => {
       const last = Number(t.last || 0);
       const open24 = Number(t.open24h || last);
@@ -2493,6 +2518,7 @@ async function runQuickScan() {
   btn.textContent = "Scanning...";
   btn.disabled = true;
   const targets = state.tickers
+    .filter(t => !isNonCryptoPair(t.instId))
     .filter(t => reqEx !== "okx" || state.market === "ALL" || t.instType === state.market)
     .slice(0, 20);
   for (const t of targets) {

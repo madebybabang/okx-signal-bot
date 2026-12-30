@@ -43,6 +43,17 @@ BINANCE_FAPI_BASE_URL = "https://fapi.binance.com"
 EXCHANGE_LABELS = {"bybit": "Bybit", "okx": "OKX", "binance": "Binance"}
 WIB = timezone(timedelta(hours=7))
 
+# Ticker non-kripto (TradFi, komoditas, indeks saham, forex) yang ikut terdaftar di
+# Bybit/Binance tapi bukan aset kripto murni. Dicocokkan persis pada base symbol agar
+# koin kripto dengan nama mirip (mis. XAUT, EURT) tidak ikut terbuang.
+NON_CRYPTO_BASE_TICKERS = {
+    "XAU", "XAG", "XPT", "XPD",
+    "SOXL", "NVDA", "TSLA", "AAPL", "MSFT", "AMZN", "GOOGL", "META",
+    "NFLX", "COIN", "MSTR", "AMD", "INTC", "AVGO",
+    "SPY", "QQQ", "NAS100", "US30", "US500", "US2000", "DJI", "VIX",
+    "EUR", "GBP", "JPY", "AUD", "CHF", "CAD", "NZD", "CNH",
+}
+
 BYBIT_INTERVAL_MAP = {
     "1m": "1",
     "3m": "3",
@@ -200,6 +211,21 @@ def normalize_inst_id(symbol: str, default_type: str = "SWAP", exchange: str = "
     return f"{cleaned}USDT"
 
 
+def base_ticker(inst_id: str) -> str:
+    """Base symbol tanpa quote currency: BTCUSDT -> BTC, BTC-USDT-SWAP -> BTC."""
+    s = inst_id.strip().upper().replace("-SWAP", "")
+    if "-" in s:
+        return s.split("-")[0]
+    for quote in ("USDT", "USDC", "USD", "BTC", "ETH"):
+        if s.endswith(quote) and len(s) > len(quote):
+            return s[: -len(quote)]
+    return s
+
+
+def is_non_crypto_pair(inst_id: str) -> bool:
+    return base_ticker(inst_id) in NON_CRYPTO_BASE_TICKERS
+
+
 def fetch_top_volume_pairs(
     limit: int = 0,
     inst_type: str = "SWAP",
@@ -223,6 +249,8 @@ def fetch_top_volume_pairs(
                 sym = t.get("symbol", "")
                 if not sym or "-" in sym:
                     continue
+                if is_non_crypto_pair(sym):
+                    continue
                 if quote_upper != "ALL" and not sym.endswith(quote_upper):
                     continue
                 vol_usd = float(t.get("turnover24h", 0) or 0)
@@ -239,6 +267,8 @@ def fetch_top_volume_pairs(
             for t in data:
                 sym = t.get("symbol", "")
                 if not sym or "_" in sym:
+                    continue
+                if is_non_crypto_pair(sym):
                     continue
                 if quote_upper != "ALL" and not sym.endswith(quote_upper):
                     continue
@@ -257,6 +287,8 @@ def fetch_top_volume_pairs(
                 data = payload.get("data", []) if isinstance(payload, dict) else []
                 for t in data:
                     inst_id = t.get("instId", "")
+                    if is_non_crypto_pair(inst_id):
+                        continue
                     vol_ccy = float(t.get("volCcy24h", 0) or 0)
                     last_px = float(t.get("last", 0) or 0)
                     if vol_ccy <= 0 or last_px <= 0:
