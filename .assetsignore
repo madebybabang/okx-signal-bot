@@ -1,0 +1,7 @@
+*.py
+*.csv
+*.json
+*.pine
+*.md
+.git
+__pycache__
