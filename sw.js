@@ -1,10 +1,11 @@
-const CACHE_NAME = "okx-signal-pwa-v5.0";
+const CACHE_NAME = "multi-signal-pwa-v6.0";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./icon.svg"
 ];
+const LIVE_API_HOSTS = ["bybit.com", "bytick.com", "okx.com", "binance.com"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -24,8 +25,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  // Selalu ambil data live OKX dari network tanpa cache
-  if (url.hostname.includes("okx.com") || event.request.method !== "GET") {
+  if (LIVE_API_HOSTS.some((h) => url.hostname.includes(h)) || event.request.method !== "GET") {
     return;
   }
   event.respondWith(

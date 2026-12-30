@@ -38,7 +38,38 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 OKX_BASE_URL = "https://www.okx.com"
+BYBIT_BASE_URLS = ("https://api.bybit.com", "https://api.bytick.com")
+BINANCE_FAPI_BASE_URL = "https://fapi.binance.com"
+EXCHANGE_LABELS = {"bybit": "Bybit", "okx": "OKX", "binance": "Binance"}
 WIB = timezone(timedelta(hours=7))
+
+BYBIT_INTERVAL_MAP = {
+    "1m": "1",
+    "3m": "3",
+    "5m": "5",
+    "15m": "15",
+    "30m": "30",
+    "1H": "60",
+    "2H": "120",
+    "4H": "240",
+    "6H": "360",
+    "12H": "720",
+    "1D": "D",
+}
+
+BINANCE_INTERVAL_MAP = {
+    "1m": "1m",
+    "3m": "3m",
+    "5m": "5m",
+    "15m": "15m",
+    "30m": "30m",
+    "1H": "1h",
+    "2H": "2h",
+    "4H": "4h",
+    "6H": "6h",
+    "12H": "12h",
+    "1D": "1d",
+}
 
 BAR_TO_MS = {
     "1m": 60_000,
@@ -88,7 +119,7 @@ _LAST_API_CALL = 0.0
 _MIN_API_INTERVAL = 0.11  # ~9 req/sec, aman di bawah limit publik OKX (20 req/2s)
 
 
-def fetch_json(url: str, timeout: int = 12, retries: int = 2) -> dict:
+def fetch_json(url: str, timeout: int = 12, retries: int = 2) -> dict | list:
     global _LAST_API_CALL
     for attempt in range(retries + 1):
         with _API_RATE_LOCK:
@@ -100,7 +131,7 @@ def fetch_json(url: str, timeout: int = 12, retries: int = 2) -> dict:
 
         req = urllib.request.Request(
             url,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; okx-signal-bot/3.2)"},
+            headers={"User-Agent": "Mozilla/5.0 (compatible; multi-exchange-signal-bot/3.4)"},
         )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -113,23 +144,60 @@ def fetch_json(url: str, timeout: int = 12, retries: int = 2) -> dict:
     return {}
 
 
-def normalize_inst_id(symbol: str, default_type: str = "SWAP") -> str:
+_BYBIT_BASE_IDX = 0
+
+
+def fetch_bybit_json(path: str, timeout: int = 12) -> dict:
+    """Fetch Bybit V5 JSON with automatic fallback to api.bytick.com."""
+    global _BYBIT_BASE_IDX
+    order = (
+        (BYBIT_BASE_URLS[0], BYBIT_BASE_URLS[1])
+        if _BYBIT_BASE_IDX == 0
+        else (BYBIT_BASE_URLS[1], BYBIT_BASE_URLS[0])
+    )
+    last_err: Exception | None = None
+    for idx, base in enumerate(order):
+        try:
+            data = fetch_json(f"{base}{path}", timeout=timeout)
+            if not isinstance(data, dict) or data.get("retCode") != 0:
+                msg = data.get("retMsg") if isinstance(data, dict) else "invalid response"
+                raise RuntimeError(f"Bybit API error: {msg}")
+            _BYBIT_BASE_IDX = 0 if base == BYBIT_BASE_URLS[0] else 1
+            return data
+        except Exception as e:
+            last_err = e
+            if idx == 0:
+                continue
+    raise last_err or RuntimeError("Bybit API unreachable")
+
+
+def is_perp_symbol(inst_id: str, exchange: str = "bybit") -> bool:
+    if exchange in ("bybit", "binance"):
+        return True
+    return inst_id.endswith("-SWAP")
+
+
+def normalize_inst_id(symbol: str, default_type: str = "SWAP", exchange: str = "bybit") -> str:
     """
-    Normalizes user input symbol into a valid OKX instrument ID.
-    e.g. 'SOL' -> 'SOL-USDT-SWAP' (when default_type='SWAP')
-         'SOLUSDT' -> 'SOL-USDT-SWAP'
-         'SOL-USDT' -> 'SOL-USDT'
-         'SOL-USDT-SWAP' -> 'SOL-USDT-SWAP'
+    Normalizes user input symbol for the target exchange.
+    OKX: 'SOL' -> 'SOL-USDT-SWAP' (or 'SOL-USDT' for SPOT).
+    Bybit/Binance: 'SOL' / 'SOL-USDT-SWAP' -> 'SOLUSDT'.
     """
     s = symbol.strip().upper()
-    if s.endswith("-SWAP") or "-USDT-" in s or "-USD-" in s:
-        return s
-    if "-" in s:
-        return s
-    if s.endswith("USDT"):
-        base = s[:-4]
-        return f"{base}-USDT-SWAP" if default_type == "SWAP" else f"{base}-USDT"
-    return f"{s}-USDT-SWAP" if default_type == "SWAP" else f"{s}-USDT"
+    if exchange == "okx":
+        if s.endswith("-SWAP") or "-USDT-" in s or "-USD-" in s:
+            return s
+        if "-" in s:
+            return s
+        if s.endswith("USDT"):
+            base = s[:-4]
+            return f"{base}-USDT-SWAP" if default_type == "SWAP" else f"{base}-USDT"
+        return f"{s}-USDT-SWAP" if default_type == "SWAP" else f"{s}-USDT"
+
+    cleaned = s.replace("-SWAP", "").replace("-", "")
+    if cleaned.endswith("USDT") and len(cleaned) > 4:
+        return cleaned
+    return f"{cleaned}USDT"
 
 
 def fetch_top_volume_pairs(
@@ -137,34 +205,68 @@ def fetch_top_volume_pairs(
     inst_type: str = "SWAP",
     quote: str = "USDT",
     min_vol_usd: float = 0.0,
+    exchange: str = "bybit",
 ) -> list[str]:
     """
-    Fetch active pairs from OKX sorted by estimated 24h USD volume.
-    limit <= 0 returns ALL matching pairs without coin limit.
-    inst_type='ALL' scans both SWAP and SPOT.
-    quote='ALL' includes all quote currencies (USDT, USDC, BTC, etc.).
-    min_vol_usd filters out illiquid pairs below the threshold.
+    Fetch active pairs from Bybit, OKX, or Binance sorted by 24h USD volume.
+    limit <= 0 returns all matching pairs without coin limit.
     """
-    types_to_fetch = ["SWAP", "SPOT"] if inst_type.upper() == "ALL" else [inst_type.upper()]
     quote_upper = quote.strip().upper()
     all_tickers: list[tuple[float, str]] = []
+    ex_label = EXCHANGE_LABELS.get(exchange, exchange.upper())
 
     try:
-        for itype in types_to_fetch:
-            url = f"{OKX_BASE_URL}/api/v5/market/tickers?instType={itype}"
-            data = fetch_json(url).get("data", [])
+        if exchange == "bybit":
+            payload = fetch_bybit_json("/v5/market/tickers?category=linear")
+            items = payload.get("result", {}).get("list", [])
+            for t in items:
+                sym = t.get("symbol", "")
+                if not sym or "-" in sym:
+                    continue
+                if quote_upper != "ALL" and not sym.endswith(quote_upper):
+                    continue
+                vol_usd = float(t.get("turnover24h", 0) or 0)
+                last_px = float(t.get("lastPrice", 0) or 0)
+                if vol_usd <= 0 or last_px <= 0:
+                    continue
+                if min_vol_usd > 0 and vol_usd < min_vol_usd:
+                    continue
+                all_tickers.append((vol_usd, sym))
+        elif exchange == "binance":
+            data = fetch_json(f"{BINANCE_FAPI_BASE_URL}/fapi/v1/ticker/24hr")
+            if not isinstance(data, list):
+                raise RuntimeError("Invalid Binance ticker payload")
             for t in data:
-                inst_id = t.get("instId", "")
-                vol_ccy = float(t.get("volCcy24h", 0) or 0)
-                last_px = float(t.get("last", 0) or 0)
-                if vol_ccy <= 0 or last_px <= 0:
+                sym = t.get("symbol", "")
+                if not sym or "_" in sym:
                     continue
-                if quote_upper != "ALL" and f"-{quote_upper}" not in inst_id:
+                if quote_upper != "ALL" and not sym.endswith(quote_upper):
                     continue
-                est_vol_usd = (vol_ccy * last_px) if inst_id.endswith("-SWAP") else vol_ccy
-                if min_vol_usd > 0 and est_vol_usd < min_vol_usd:
+                vol_usd = float(t.get("quoteVolume", 0) or 0)
+                last_px = float(t.get("lastPrice", 0) or 0)
+                if vol_usd <= 0 or last_px <= 0:
                     continue
-                all_tickers.append((est_vol_usd, inst_id))
+                if min_vol_usd > 0 and vol_usd < min_vol_usd:
+                    continue
+                all_tickers.append((vol_usd, sym))
+        else:
+            types_to_fetch = ["SWAP", "SPOT"] if inst_type.upper() == "ALL" else [inst_type.upper()]
+            for itype in types_to_fetch:
+                url = f"{OKX_BASE_URL}/api/v5/market/tickers?instType={itype}"
+                payload = fetch_json(url)
+                data = payload.get("data", []) if isinstance(payload, dict) else []
+                for t in data:
+                    inst_id = t.get("instId", "")
+                    vol_ccy = float(t.get("volCcy24h", 0) or 0)
+                    last_px = float(t.get("last", 0) or 0)
+                    if vol_ccy <= 0 or last_px <= 0:
+                        continue
+                    if quote_upper != "ALL" and f"-{quote_upper}" not in inst_id:
+                        continue
+                    est_vol_usd = (vol_ccy * last_px) if inst_id.endswith("-SWAP") else vol_ccy
+                    if min_vol_usd > 0 and est_vol_usd < min_vol_usd:
+                        continue
+                    all_tickers.append((est_vol_usd, inst_id))
 
         all_tickers.sort(key=lambda item: item[0], reverse=True)
         seen: set[str] = set()
@@ -175,19 +277,47 @@ def fetch_top_volume_pairs(
                 result.append(iid)
         return result[:limit] if limit > 0 else result
     except Exception as e:
-        print(f"[WARN] Gagal mengambil daftar pair OKX: {e}")
-        if inst_type.upper() == "SPOT":
-            return ["BTC-USDT", "ETH-USDT", "SOL-USDT", "DOGE-USDT", "PEPE-USDT"]
-        return ["BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "DOGE-USDT-SWAP", "PEPE-USDT-SWAP"]
+        print(f"[WARN] Gagal mengambil daftar pair {ex_label}: {e}")
+        if exchange == "okx":
+            if inst_type.upper() == "SPOT":
+                return ["BTC-USDT", "ETH-USDT", "SOL-USDT", "DOGE-USDT", "PEPE-USDT"]
+            return ["BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "DOGE-USDT-SWAP", "PEPE-USDT-SWAP"]
+        return ["BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT", "XRPUSDT"]
 
 
-def fetch_latest_prices_map(inst_types: list[str]) -> dict[str, float]:
+def fetch_latest_prices_map(inst_types: list[str], exchange: str = "bybit") -> dict[str, float]:
     """Batch-fetch latest prices for active signal tracking (minimizes API calls)."""
     prices: dict[str, float] = {}
+    if exchange == "bybit":
+        try:
+            payload = fetch_bybit_json("/v5/market/tickers?category=linear")
+            for t in payload.get("result", {}).get("list", []):
+                sym = t.get("symbol", "")
+                last_px = float(t.get("lastPrice", 0) or 0)
+                if sym and last_px > 0:
+                    prices[sym] = last_px
+        except Exception:
+            pass
+        return prices
+
+    if exchange == "binance":
+        try:
+            data = fetch_json(f"{BINANCE_FAPI_BASE_URL}/fapi/v1/ticker/24hr")
+            if isinstance(data, list):
+                for t in data:
+                    sym = t.get("symbol", "")
+                    last_px = float(t.get("lastPrice", 0) or 0)
+                    if sym and last_px > 0:
+                        prices[sym] = last_px
+        except Exception:
+            pass
+        return prices
+
     for itype in inst_types:
         try:
             url = f"{OKX_BASE_URL}/api/v5/market/tickers?instType={itype}"
-            for t in fetch_json(url).get("data", []):
+            payload = fetch_json(url)
+            for t in (payload.get("data", []) if isinstance(payload, dict) else []):
                 iid = t.get("instId", "")
                 last_px = float(t.get("last", 0) or 0)
                 if iid and last_px > 0:
@@ -197,21 +327,48 @@ def fetch_latest_prices_map(inst_types: list[str]) -> dict[str, float]:
     return prices
 
 
-def fetch_derivatives_info(inst_id: str) -> dict[str, float | None]:
-    """Fetch public Funding Rate (%) and Open Interest (USD) for OKX SWAP pairs."""
+def fetch_derivatives_info(inst_id: str, exchange: str = "bybit") -> dict[str, float | None]:
+    """Fetch public Funding Rate (%) and Open Interest (USD) for perpetual pairs."""
     info: dict[str, float | None] = {"funding_pct": None, "oi_usd": None}
-    if not inst_id.endswith("-SWAP"):
+    if not is_perp_symbol(inst_id, exchange):
         return info
+    if exchange == "bybit":
+        try:
+            q = urllib.parse.urlencode({"category": "linear", "symbol": inst_id})
+            items = fetch_bybit_json(f"/v5/market/tickers?{q}").get("result", {}).get("list", [])
+            if items:
+                fr = items[0].get("fundingRate")
+                oi_val = items[0].get("openInterestValue")
+                if fr not in (None, ""):
+                    info["funding_pct"] = float(fr) * 100.0
+                if oi_val not in (None, ""):
+                    info["oi_usd"] = float(oi_val)
+        except Exception:
+            pass
+        return info
+
+    if exchange == "binance":
+        try:
+            q = urllib.parse.urlencode({"symbol": inst_id})
+            prem = fetch_json(f"{BINANCE_FAPI_BASE_URL}/fapi/v1/premiumIndex?{q}")
+            if isinstance(prem, dict) and prem.get("lastFundingRate") not in (None, ""):
+                info["funding_pct"] = float(prem["lastFundingRate"]) * 100.0
+        except Exception:
+            pass
+        return info
+
     try:
         q = urllib.parse.urlencode({"instId": inst_id})
-        fr_data = fetch_json(f"{OKX_BASE_URL}/api/v5/public/funding-rate?{q}").get("data", [])
+        payload = fetch_json(f"{OKX_BASE_URL}/api/v5/public/funding-rate?{q}")
+        fr_data = payload.get("data", []) if isinstance(payload, dict) else []
         if fr_data:
             info["funding_pct"] = float(fr_data[0].get("fundingRate", 0) or 0) * 100.0
     except Exception:
         pass
     try:
         q = urllib.parse.urlencode({"instType": "SWAP", "instId": inst_id})
-        oi_data = fetch_json(f"{OKX_BASE_URL}/api/v5/public/open-interest?{q}").get("data", [])
+        payload = fetch_json(f"{OKX_BASE_URL}/api/v5/public/open-interest?{q}")
+        oi_data = payload.get("data", []) if isinstance(payload, dict) else []
         if oi_data:
             info["oi_usd"] = float(oi_data[0].get("oiUsd", 0) or 0)
     except Exception:
@@ -219,38 +376,104 @@ def fetch_derivatives_info(inst_id: str) -> dict[str, float | None]:
     return info
 
 
-def fetch_candles_history(inst_id: str, bar: str = "15m", total_limit: int = 500) -> list[dict]:
+def fetch_candles_history(
+    inst_id: str,
+    bar: str = "15m",
+    total_limit: int = 500,
+    exchange: str = "bybit",
+) -> list[dict]:
     """Fetch >300 historical closed candles via pagination (for --backtest)."""
     norm_bar = normalize_bar(bar)
+    bar_ms = BAR_TO_MS.get(norm_bar, 900_000)
+    now_ms = int(time.time() * 1000)
     collected: list[dict] = []
-    after_ts: int | None = None
+    end_ts: int | None = None
 
     while len(collected) < total_limit:
-        batch_limit = min(300, total_limit - len(collected))
-        query = {"instId": inst_id, "bar": norm_bar, "limit": batch_limit}
-        if after_ts is not None:
-            query["after"] = str(after_ts)
-        url = f"{OKX_BASE_URL}/api/v5/market/candles?{urllib.parse.urlencode(query)}"
-        payload = fetch_json(url)
-        if payload.get("code") != "0":
-            raise RuntimeError(f"OKX API error for {inst_id} ({norm_bar}): {payload.get('msg')}")
-        raw = payload.get("data", [])
-        if not raw:
-            break
-        for row in raw:
-            collected.append({
-                "ts": int(row[0]),
-                "open": float(row[1]),
-                "high": float(row[2]),
-                "low": float(row[3]),
-                "close": float(row[4]),
-                "vol": float(row[5]),
-                "confirm": row[8] == "1",
-            })
-        oldest_ts = int(raw[-1][0])
-        if after_ts == oldest_ts or len(raw) < batch_limit:
-            break
-        after_ts = oldest_ts
+        if exchange == "bybit":
+            batch_limit = min(300, total_limit - len(collected))
+            query = {
+                "category": "linear",
+                "symbol": inst_id,
+                "interval": BYBIT_INTERVAL_MAP.get(norm_bar, "15"),
+                "limit": batch_limit,
+            }
+            if end_ts is not None:
+                query["end"] = str(end_ts)
+            payload = fetch_bybit_json(f"/v5/market/kline?{urllib.parse.urlencode(query)}")
+            raw = payload.get("result", {}).get("list", [])
+            if not raw:
+                break
+            for row in raw:
+                ts = int(row[0])
+                collected.append({
+                    "ts": ts,
+                    "open": float(row[1]),
+                    "high": float(row[2]),
+                    "low": float(row[3]),
+                    "close": float(row[4]),
+                    "vol": float(row[5]),
+                    "confirm": (ts + bar_ms) <= now_ms,
+                })
+            oldest_ts = int(raw[-1][0])
+            if end_ts == oldest_ts - 1 or len(raw) < batch_limit:
+                break
+            end_ts = oldest_ts - 1
+        elif exchange == "binance":
+            batch_limit = min(500, total_limit - len(collected))
+            query = {
+                "symbol": inst_id,
+                "interval": BINANCE_INTERVAL_MAP.get(norm_bar, "15m"),
+                "limit": batch_limit,
+            }
+            if end_ts is not None:
+                query["endTime"] = str(end_ts)
+            raw = fetch_json(f"{BINANCE_FAPI_BASE_URL}/fapi/v1/klines?{urllib.parse.urlencode(query)}")
+            if not isinstance(raw, list) or not raw:
+                break
+            for row in raw:
+                ts = int(row[0])
+                close_ts = int(row[6])
+                collected.append({
+                    "ts": ts,
+                    "open": float(row[1]),
+                    "high": float(row[2]),
+                    "low": float(row[3]),
+                    "close": float(row[4]),
+                    "vol": float(row[5]),
+                    "confirm": close_ts <= now_ms,
+                })
+            oldest_ts = int(raw[0][0])
+            if end_ts == oldest_ts - 1 or len(raw) < batch_limit:
+                break
+            end_ts = oldest_ts - 1
+        else:
+            batch_limit = min(300, total_limit - len(collected))
+            query = {"instId": inst_id, "bar": norm_bar, "limit": batch_limit}
+            if end_ts is not None:
+                query["after"] = str(end_ts)
+            url = f"{OKX_BASE_URL}/api/v5/market/candles?{urllib.parse.urlencode(query)}"
+            payload = fetch_json(url)
+            if not isinstance(payload, dict) or payload.get("code") != "0":
+                msg = payload.get("msg") if isinstance(payload, dict) else "invalid response"
+                raise RuntimeError(f"OKX API error for {inst_id} ({norm_bar}): {msg}")
+            raw = payload.get("data", [])
+            if not raw:
+                break
+            for row in raw:
+                collected.append({
+                    "ts": int(row[0]),
+                    "open": float(row[1]),
+                    "high": float(row[2]),
+                    "low": float(row[3]),
+                    "close": float(row[4]),
+                    "vol": float(row[5]),
+                    "confirm": row[8] == "1",
+                })
+            oldest_ts = int(raw[-1][0])
+            if end_ts == oldest_ts or len(raw) < batch_limit:
+                break
+            end_ts = oldest_ts
 
     # Deduplicate by timestamp and sort oldest -> newest
     by_ts = {c["ts"]: c for c in collected}
@@ -259,14 +482,74 @@ def fetch_candles_history(inst_id: str, bar: str = "15m", total_limit: int = 500
     return confirmed if len(confirmed) >= 40 else ordered[:-1]
 
 
-def fetch_candles(inst_id: str, bar: str = "15m", limit: int = 300) -> list[dict]:
-    """Fetch closed candles from OKX (max 300 per request), ordered oldest -> newest."""
+def fetch_candles(
+    inst_id: str,
+    bar: str = "15m",
+    limit: int = 300,
+    exchange: str = "bybit",
+) -> list[dict]:
+    """Fetch closed candles from Bybit, OKX, or Binance (max 300), ordered oldest -> newest."""
     norm_bar = normalize_bar(bar)
+    bar_ms = BAR_TO_MS.get(norm_bar, 900_000)
+    now_ms = int(time.time() * 1000)
+
+    if exchange == "bybit":
+        params = urllib.parse.urlencode({
+            "category": "linear",
+            "symbol": inst_id,
+            "interval": BYBIT_INTERVAL_MAP.get(norm_bar, "15"),
+            "limit": min(limit, 300),
+        })
+        payload = fetch_bybit_json(f"/v5/market/kline?{params}")
+        raw = payload.get("result", {}).get("list", [])
+        candles = [
+            {
+                "ts": int(row[0]),
+                "open": float(row[1]),
+                "high": float(row[2]),
+                "low": float(row[3]),
+                "close": float(row[4]),
+                "vol": float(row[5]),
+                "confirm": (int(row[0]) + bar_ms) <= now_ms,
+            }
+            for row in raw
+        ]
+        # Bybit returns newest first; reverse to oldest -> newest.
+        candles.reverse()
+        confirmed = [c for c in candles if c["confirm"]]
+        return confirmed if len(confirmed) >= 40 else candles[:-1]
+
+    if exchange == "binance":
+        params = urllib.parse.urlencode({
+            "symbol": inst_id,
+            "interval": BINANCE_INTERVAL_MAP.get(norm_bar, "15m"),
+            "limit": min(limit, 300),
+        })
+        raw = fetch_json(f"{BINANCE_FAPI_BASE_URL}/fapi/v1/klines?{params}")
+        if not isinstance(raw, list):
+            raise RuntimeError(f"Binance API error for {inst_id} ({norm_bar}): invalid response")
+        # Binance klines are already ordered oldest -> newest.
+        candles = [
+            {
+                "ts": int(row[0]),
+                "open": float(row[1]),
+                "high": float(row[2]),
+                "low": float(row[3]),
+                "close": float(row[4]),
+                "vol": float(row[5]),
+                "confirm": int(row[6]) <= now_ms,
+            }
+            for row in raw
+        ]
+        confirmed = [c for c in candles if c["confirm"]]
+        return confirmed if len(confirmed) >= 40 else candles[:-1]
+
     params = urllib.parse.urlencode({"instId": inst_id, "bar": norm_bar, "limit": min(limit, 300)})
     url = f"{OKX_BASE_URL}/api/v5/market/candles?{params}"
     payload = fetch_json(url)
-    if payload.get("code") != "0":
-        raise RuntimeError(f"OKX API error for {inst_id} ({norm_bar}): {payload.get('msg')}")
+    if not isinstance(payload, dict) or payload.get("code") != "0":
+        msg = payload.get("msg") if isinstance(payload, dict) else "invalid response"
+        raise RuntimeError(f"OKX API error for {inst_id} ({norm_bar}): {msg}")
 
     raw = payload.get("data", [])
     candles = [
@@ -891,6 +1174,7 @@ def evaluate_signal(
     sl_atr_mult: float = 1.50,
     tp1_rr: float = 1.20,
     tp2_rr: float = 2.20,
+    exchange: str = "bybit",
 ) -> tuple[str | None, int | None, int, str, dict | None]:
     """
     Evaluates signal matching okx_ema_rsi_signal.pine (v3.3 ULTRA).
@@ -899,11 +1183,11 @@ def evaluate_signal(
     bar = normalize_bar(bar)
     htf_bar = normalize_bar(htf_bar)
 
-    candles = fetch_candles(inst_id, bar=bar, limit=300)
+    candles = fetch_candles(inst_id, bar=bar, limit=300, exchange=exchange)
     if len(candles) < 205:
         return None, None, 0, f"{inst_id}: candle LTF belum cukup untuk EMA 200 ({len(candles)} candle)", None
 
-    htf_candles = fetch_candles(inst_id, bar=htf_bar, limit=300) if use_mtf_filter else []
+    htf_candles = fetch_candles(inst_id, bar=htf_bar, limit=300, exchange=exchange) if use_mtf_filter else []
     if use_mtf_filter and len(htf_candles) < 205:
         return None, None, 0, f"{inst_id}: candle HTF ({htf_bar}) belum cukup untuk MTF EMA 200 ({len(htf_candles)} candle)", None
 
@@ -1097,7 +1381,7 @@ def evaluate_signal(
             )
             return None, curr_ts, score, skip_msg, None
 
-        deriv = fetch_derivatives_info(inst_id)
+        deriv = fetch_derivatives_info(inst_id, exchange=exchange)
         f_pct = deriv.get("funding_pct")
         oi_usd = deriv.get("oi_usd")
         if max_funding_pct > 0 and f_pct is not None:
@@ -1228,10 +1512,12 @@ def run_backtest(
     sl_atr_mult: float = 1.50,
     tp1_rr: float = 1.20,
     tp2_rr: float = 2.20,
+    exchange: str = "bybit",
 ) -> None:
-    """Fast CLI backtest over historical OKX candles matching Pine v3.3 ULTRA rules."""
+    """Fast CLI backtest over historical candles matching Pine v3.3 ULTRA rules."""
+    ex_label = EXCHANGE_LABELS.get(exchange, exchange.upper())
     print("=" * 72)
-    print(f"📊 BACKTEST MODE — {len(pairs)} pair | TF: {bar} | HTF: {htf_bar} | Candle: {total_candles}")
+    print(f"📊 BACKTEST MODE ({ex_label}) — {len(pairs)} pair | TF: {bar} | HTF: {htf_bar} | Candle: {total_candles}")
     print(f"Filter: Skor >= {min_score_req}/7 | ADX >= {adx_min:g} | RVOL >= {rvol_min:.2f}x | Lev: {leverage:g}x")
     print("=" * 72)
 
@@ -1245,12 +1531,12 @@ def run_backtest(
 
     for inst_id in pairs:
         try:
-            candles = fetch_candles_history(inst_id, bar=bar, total_limit=total_candles)
+            candles = fetch_candles_history(inst_id, bar=bar, total_limit=total_candles, exchange=exchange)
             if len(candles) < 210:
                 print(f"[SKIP] {inst_id}: candle tidak cukup ({len(candles)})")
                 continue
 
-            htf_candles = fetch_candles_history(inst_id, bar=htf_bar, total_limit=max(300, total_candles)) if use_mtf_filter else []
+            htf_candles = fetch_candles_history(inst_id, bar=htf_bar, total_limit=max(300, total_candles), exchange=exchange) if use_mtf_filter else []
             htf_closes = [c["close"] for c in htf_candles]
             htf_ema200 = calc_ema(htf_closes, 200) if htf_candles else []
 
@@ -1266,7 +1552,7 @@ def run_backtest(
             di_plus, di_minus, adx = calc_dmi_adx(candles, 14)
             macd_line, sig_line, macd_hist = calc_macd(closes, 12, 26, 9)
 
-            pair_lev = leverage if inst_id.endswith("-SWAP") else 1.0
+            pair_lev = leverage if is_perp_symbol(inst_id, exchange) else 1.0
             trades = 0
             wins = 0
             beps = 0
@@ -1460,14 +1746,21 @@ def run_backtest(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="OKX Universal Futures/Spot Signal Bot (v3.1 ULTRA)",
+        description="Multi-Exchange Signal Bot (Bybit, OKX, Binance USDT Perpetual)",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument(
+        "--exchange",
+        type=str,
+        default=os.getenv("EXCHANGE", "bybit").lower(),
+        choices=["bybit", "okx", "binance"],
+        help="Exchange target: bybit (default), okx, atau binance",
     )
     parser.add_argument(
         "--pairs",
         type=str,
         default=os.getenv("PAIRS", "all"),
-        help="Daftar pair pisahkan koma, 'all' (semua koin aktif OKX), atau 'top' (top N volume)",
+        help="Daftar pair pisahkan koma, 'all' (semua koin aktif), atau 'top' (top N volume)",
     )
     parser.add_argument(
         "--top",
@@ -1670,6 +1963,8 @@ def main() -> None:
     load_env()
     args = parse_args()
 
+    args.exchange = args.exchange.strip().lower()
+    ex_label = EXCHANGE_LABELS.get(args.exchange, args.exchange.upper())
     args.timeframe = normalize_bar(args.timeframe)
     args.htf = normalize_bar(args.htf)
     tg_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -1684,11 +1979,17 @@ def main() -> None:
     def load_pairs() -> list[str]:
         if is_dynamic_pairs:
             label = "SEMUA koin aktif" if top_limit <= 0 else f"Top {top_limit} koin"
-            print(f"[*] Mengambil {label} dari OKX ({args.inst_type}, quote={args.quote.upper()}, min_vol=${args.min_vol_usd:,.0f})...")
-            return fetch_top_volume_pairs(limit=top_limit, inst_type=args.inst_type, quote=args.quote, min_vol_usd=args.min_vol_usd)
+            print(f"[*] Mengambil {label} dari {ex_label} ({args.inst_type}, quote={args.quote.upper()}, min_vol=${args.min_vol_usd:,.0f})...")
+            return fetch_top_volume_pairs(
+                limit=top_limit,
+                inst_type=args.inst_type,
+                quote=args.quote,
+                min_vol_usd=args.min_vol_usd,
+                exchange=args.exchange,
+            )
         raw_pairs = [p.strip() for p in args.pairs.split(",") if p.strip()]
         default_t = "SWAP" if args.inst_type == "ALL" else args.inst_type
-        return [normalize_inst_id(p, default_type=default_t) for p in raw_pairs]
+        return [normalize_inst_id(p, default_type=default_t, exchange=args.exchange) for p in raw_pairs]
 
     pairs = load_pairs()
 
@@ -1707,6 +2008,7 @@ def main() -> None:
             cooldown_bars=args.cooldown,
             leverage=args.leverage,
             fee_rt_pct=args.fee_pct,
+            exchange=args.exchange,
         )
         return
 
@@ -1716,13 +2018,15 @@ def main() -> None:
     last_pairs_refresh = time.monotonic()
 
     margin_usd = args.balance * (args.alloc_pct / 100.0)
-    pos_usd = margin_usd * (args.leverage if args.inst_type != "SPOT" else 1.0)
-    lev_eff = args.leverage if args.inst_type != "SPOT" else 1.0
+    is_spot_only = args.exchange == "okx" and args.inst_type == "SPOT"
+    pos_usd = margin_usd * (args.leverage if not is_spot_only else 1.0)
+    lev_eff = args.leverage if not is_spot_only else 1.0
 
     print("=" * 70)
-    print("🚀 OKX Universal Signal Bot v3.3 ULTRA (Unlimited Coins + State Tracker)")
+    print(f"🚀 {ex_label} Signal Bot v3.4 ULTRA (Multi-Exchange + State Tracker)")
     print("=" * 70)
     preview_pairs = ", ".join(pairs[:8]) + (f", ... (+{len(pairs) - 8} lainnya)" if len(pairs) > 8 else "")
+    print(f"Exchange         : {ex_label} ({args.exchange})")
     print(f"Pairs ({len(pairs)})      : {preview_pairs}")
     print(f"Market / Quote   : {args.inst_type} | Quote: {args.quote.upper()} | Min Vol: ${args.min_vol_usd:,.0f}")
     print(f"Timeframe        : LTF {args.timeframe} | MTF {args.htf} ({'ON' if not args.no_mtf else 'OFF'})")
@@ -1742,7 +2046,7 @@ def main() -> None:
     cooldown_sec = max(args.cooldown, 0) * (bar_ms / 1000.0)
 
     def scan_one(inst_id: str) -> tuple[str, str | None, int | None, str, dict | None]:
-        pair_lev = args.leverage if inst_id.endswith("-SWAP") else 1.0
+        pair_lev = args.leverage if is_perp_symbol(inst_id, args.exchange) else 1.0
         return evaluate_signal(
             inst_id=inst_id,
             bar=args.timeframe,
@@ -1762,6 +2066,7 @@ def main() -> None:
             use_trend_filter=True,
             use_mtf_filter=not args.no_mtf,
             use_vwap_filter=args.vwap_filter,
+            exchange=args.exchange,
         )
 
     try:
@@ -1806,8 +2111,8 @@ def main() -> None:
             all_tracked = bot_state.get("active_signals", [])
             if all_tracked:
                 tracked_insts = list(set(s["inst_id"] for s in all_tracked))
-                inst_types_needed = list(set("SWAP" if i.endswith("-SWAP") else "SPOT" for i in tracked_insts))
-                prices_map = fetch_latest_prices_map(inst_types_needed)
+                inst_types_needed = list(set("SWAP" if is_perp_symbol(i, args.exchange) else "SPOT" for i in tracked_insts))
+                prices_map = fetch_latest_prices_map(inst_types_needed, exchange=args.exchange)
                 if process_active_signals(bot_state, prices_map, tg_token, tg_chat_id, discord_url, custom_webhook_url, args.csv_log):
                     save_bot_state(args.state_file, bot_state)
 

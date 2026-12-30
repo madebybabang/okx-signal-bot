@@ -7,11 +7,11 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="OKX Signal" />
+  <meta name="apple-mobile-web-app-title" content="Multi Signal" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <title>OKX Universal Signal ULTRA: Terminal Sinyal</title>
+  <title>Multi-Exchange Signal ULTRA: Bybit, OKX, Binance</title>
   <script defer src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root {
@@ -129,25 +129,28 @@
     .dir-pill.WAIT { background: var(--wait-bg); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.55); }
 
     .header-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-    .tf-pills {
+    .tf-pills, .exchange-pills {
       display: inline-flex;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 2px;
       gap: 2px;
+      flex-shrink: 0;
     }
-    .tf-btn {
+    .tf-btn, .ex-btn {
       background: transparent;
-      border: none;
+      border: 1px solid transparent;
       color: var(--muted);
       padding: 5px 10px;
       border-radius: 7px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
-    .tf-btn.active { background: var(--card-2); color: var(--accent); border: 1px solid rgba(34,211,238,0.25); }
+    .tf-btn:hover, .ex-btn:hover { color: var(--text); }
+    .tf-btn.active, .ex-btn.active { background: var(--card-2); color: var(--accent); border-color: rgba(34,211,238,0.25); }
 
     button.btn {
       background: var(--card);
@@ -545,7 +548,7 @@
       .header-actions { flex: 1 1 100%; order: 5; margin-left: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
       .header-actions::-webkit-scrollbar { display: none; }
       #autoBtn, #autoInterval, #refreshBtn, #installBtn, #settingsBtn { display: none; }
-      .tf-btn { padding: 7px 13px; }
+      .tf-btn, .ex-btn { padding: 7px 13px; min-height: 36px; }
 
       .app-shell { display: flex; flex-direction: column; gap: 10px; padding: 10px calc(10px + var(--safe-right)) calc(76px + var(--safe-bottom)) calc(10px + var(--safe-left)); }
       .col-left, .col-center, .col-right { display: contents; }
@@ -651,22 +654,27 @@
 
 <header class="topbar">
   <div class="brand">
-    <img src="./icon.svg" alt="OKX Universal Signal" width="28" height="28" />
+    <img src="./icon.svg" alt="Multi-Exchange Signal ULTRA" width="28" height="28" />
     <div class="brand-text">
-      <h1 class="brand-title">OKX Signal ULTRA</h1>
+      <h1 class="brand-title" id="brandTitle">Bybit Signal ULTRA</h1>
       <div class="brand-sub">
         <span class="dot" id="statusDot" aria-hidden="true"></span>
-        <span id="statusText">Menghubungkan OKX API...</span>
+        <span id="statusText">Menghubungkan Bybit API...</span>
       </div>
     </div>
   </div>
 
   <div class="topbar-pair">
-    <span class="pair-title" id="pairTitle">BTC-USDT-SWAP</span>
+    <span class="pair-title" id="pairTitle">BTCUSDT</span>
     <span class="dir-pill WAIT" id="signalBadge">WAIT / NEUTRAL</span>
   </div>
 
   <div class="header-actions">
+    <div class="exchange-pills" id="exchangePills" role="group" aria-label="Pilih Exchange">
+      <button type="button" class="ex-btn active" data-ex="bybit" aria-pressed="true">Bybit</button>
+      <button type="button" class="ex-btn" data-ex="okx" aria-pressed="false">OKX</button>
+      <button type="button" class="ex-btn" data-ex="binance" aria-pressed="false">Binance</button>
+    </div>
     <div class="tf-pills" id="tfPills" role="group" aria-label="Pilih Timeframe">
       <button type="button" class="tf-btn" data-tf="5m">5m</button>
       <button type="button" class="tf-btn active" data-tf="15m">15m</button>
@@ -704,7 +712,7 @@
     <aside class="sidebar" id="sidebarPane" data-mob="market">
       <div class="sidebar-head">
         <div class="search-row">
-          <input id="coinSearch" class="input" aria-label="Cari koin OKX" placeholder="Cari koin OKX (SOL, PEPE...)" />
+          <input id="coinSearch" class="input" aria-label="Cari koin" placeholder="Cari koin Bybit (SOL, PEPE...)" />
           <select id="marketFilter" class="input" aria-label="Filter Tipe Market">
             <option value="SWAP" selected>SWAP</option>
             <option value="SPOT">SPOT</option>
@@ -831,9 +839,9 @@
         <button type="button" id="favBtn" class="btn icon-btn" aria-label="Tambah ke Favorit" aria-pressed="false">☆</button>
       </div>
       <div class="hero-price" id="priceMain">-</div>
-      <div class="hero-sub" id="priceSub">15m · Live OKX</div>
+      <div class="hero-sub" id="priceSub">15m · Live Bybit</div>
       <div class="hero-sub" id="barCountdown" style="color: var(--accent); font-weight: 600;">Close: --</div>
-      <div class="hero-reason" id="signalReason">Memuat 300 candle dari OKX...</div>
+      <div class="hero-reason" id="signalReason">Memuat 300 candle dari Bybit...</div>
     </div>
 
     <div class="kpi-grid" data-mob="chart">
@@ -884,7 +892,7 @@
         </label>
         <label class="field wide">
           <span>Pair Custom</span>
-          <input id="pairInput" class="input" value="BTC-USDT-SWAP" />
+          <input id="pairInput" class="input" value="BTCUSDT" />
         </label>
         <div class="risk-divider">
           <div class="risk-inputs">
@@ -995,10 +1003,67 @@
 <script>
 const $ = (id) => document.getElementById(id);
 
+const EXCHANGES = {
+  bybit: {
+    id: "bybit",
+    label: "Bybit",
+    prefix: "bybit_",
+    defaultPair: "BTCUSDT",
+    defaultFavs: ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+    hasSpot: false,
+    hasWs: false,
+    intervalMap: { "1m": "1", "5m": "5", "15m": "15", "30m": "30", "1H": "60", "4H": "240", "1D": "D" },
+  },
+  okx: {
+    id: "okx",
+    label: "OKX",
+    prefix: "okx_",
+    defaultPair: "BTC-USDT-SWAP",
+    defaultFavs: ["BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP"],
+    hasSpot: true,
+    hasWs: true,
+    intervalMap: { "1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1H": "1H", "4H": "4H", "1D": "1D" },
+  },
+  binance: {
+    id: "binance",
+    label: "Binance",
+    prefix: "binance_",
+    defaultPair: "BTCUSDT",
+    defaultFavs: ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+    hasSpot: false,
+    hasWs: false,
+    intervalMap: { "1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1H": "1h", "4H": "4h", "1D": "1d" },
+  },
+};
+
+const BYBIT_BASE_URLS = ["https://api.bybit.com", "https://api.bytick.com"];
+let activeBybitBase = BYBIT_BASE_URLS[0];
+
+const savedExchange = localStorage.getItem("active_exchange");
+const initialExchange = EXCHANGES[savedExchange] ? savedExchange : "bybit";
+
+function exKey(name, ex = state.exchange) {
+  return `${EXCHANGES[ex].prefix}${name}`;
+}
+
+function loadFavsFor(ex) {
+  const cfg = EXCHANGES[ex];
+  try {
+    const raw = localStorage.getItem(`${cfg.prefix}favs`);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) return new Set(arr);
+    }
+  } catch (_) {}
+  return new Set(cfg.defaultFavs);
+}
+
+const initCfg = EXCHANGES[initialExchange];
 const state = {
-  pair: localStorage.getItem("okx_pair") || "BTC-USDT-SWAP",
-  tf: localStorage.getItem("okx_tf") || "15m",
-  market: localStorage.getItem("okx_market") || "SWAP",
+  exchange: initialExchange,
+  pair: localStorage.getItem(`${initCfg.prefix}pair`) || initCfg.defaultPair,
+  tf: localStorage.getItem(`${initCfg.prefix}tf`) || "15m",
+  market: initCfg.hasSpot ? (localStorage.getItem(`${initCfg.prefix}market`) || "SWAP") : "SWAP",
   tab: "all",
   auto: localStorage.getItem("okx_auto") !== "false",
   alertOn: localStorage.getItem("okx_alert") !== "false",
@@ -1020,12 +1085,33 @@ const state = {
   crossY: null,
   lastAnalysis: null,
   scanResults: new Map(), // instId -> { dir, score, adx, rsi }
-  favs: new Set(JSON.parse(localStorage.getItem("okx_favs") || '["BTC-USDT-SWAP","ETH-USDT-SWAP","SOL-USDT-SWAP"]')),
+  favs: loadFavsFor(initialExchange),
   deferredPrompt: null,
 };
 
-$("pairInput").value = state.pair;
-$("marketFilter").value = state.market;
+function syncExchangeUI() {
+  const cfg = EXCHANGES[state.exchange];
+  document.querySelectorAll("#exchangePills .ex-btn").forEach((b) => {
+    const on = b.dataset.ex === state.exchange;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  if ($("brandTitle")) $("brandTitle").textContent = `${cfg.label} Signal ULTRA`;
+  if ($("coinSearch")) $("coinSearch").placeholder = `Cari koin ${cfg.label} (SOL, PEPE...)`;
+  if ($("pairInput")) $("pairInput").value = state.pair;
+  if ($("marketFilter")) {
+    $("marketFilter").value = cfg.hasSpot ? state.market : "SWAP";
+    $("marketFilter").disabled = !cfg.hasSpot;
+    $("marketFilter").title = cfg.hasSpot
+      ? "Filter tipe market OKX"
+      : `${cfg.label} menggunakan USDT Perpetual`;
+  }
+  document.querySelectorAll("#tfPills .tf-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tf === state.tf);
+  });
+}
+
+syncExchangeUI();
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -1135,7 +1221,7 @@ function triggerSignalAlert(pair, tf, dir, score, price, ts, reasonText = "") {
   if (score < minScore) return;
   if (onlyFavs && !state.favs.has(pair)) return;
 
-  const key = `${pair}|${tf}|${ts}`;
+  const key = `${state.exchange}|${pair}|${tf}|${ts}`;
   if (state.alertedKeys.has(key)) return;
   state.alertedKeys.add(key);
 
@@ -1172,7 +1258,8 @@ function triggerSignalAlert(pair, tf, dir, score, price, ts, reasonText = "") {
   const token = $("tgTokenInput")?.value || localStorage.getItem("okx_tg_token");
   const chatId = $("tgChatInput")?.value || localStorage.getItem("okx_tg_chat");
   if (token && chatId) {
-    const msg = `🚨 *OKX SIGNAL ULTRA* 🚨\nPair: \`${pair}\` (${tf})\nArah: *${dir}* (${tier})\nSkor: *${score}/7*\nHarga: \`${fmtPrice(price)}\``;
+    const exLabel = EXCHANGES[state.exchange].label.toUpperCase();
+    const msg = `🚨 *${exLabel} SIGNAL ULTRA* 🚨\nPair: \`${pair}\` (${tf})\nArah: *${dir}* (${tier})\nSkor: *${score}/7*\nHarga: \`${fmtPrice(price)}\``;
     fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1250,12 +1337,22 @@ document.addEventListener("click", (e) => {
   copyText(btn.dataset.copy);
 });
 
-function normalizePair(raw) {
+function isPerpPair(pair, ex = state.exchange) {
+  return ex !== "okx" || pair.endsWith("-SWAP");
+}
+
+function normalizePair(raw, ex = state.exchange) {
   const s = (raw || "").trim().toUpperCase();
-  if (!s) return "BTC-USDT-SWAP";
-  if (s.includes("-")) return s;
-  if (s.endsWith("USDT") && s.length > 4) return `${s.slice(0, -4)}-USDT-SWAP`;
-  return `${s}-USDT-SWAP`;
+  if (ex === "okx") {
+    if (!s) return "BTC-USDT-SWAP";
+    if (s.includes("-")) return s;
+    if (s.endsWith("USDT") && s.length > 4) return `${s.slice(0, -4)}-USDT-SWAP`;
+    return `${s}-USDT-SWAP`;
+  }
+  if (!s) return "BTCUSDT";
+  const cleaned = s.replace(/-SWAP$/i, "").replace(/-/g, "");
+  if (cleaned.endsWith("USDT") && cleaned.length > 4) return cleaned;
+  return `${cleaned}USDT`;
 }
 
 // Technical Indicators (Aligned with bot.py & Pine v3.3)
@@ -1413,6 +1510,43 @@ function getFundingCountdownText() {
   return minsTotal <= 15 ? `⚠️ ${mins}m` : `${hrs}j ${mins}m`;
 }
 
+async function fetchBybitJson(path) {
+  const ordered = activeBybitBase === BYBIT_BASE_URLS[0]
+    ? BYBIT_BASE_URLS
+    : [activeBybitBase, BYBIT_BASE_URLS[0]];
+  let lastErr = null;
+  for (const base of ordered) {
+    try {
+      const res = await fetch(`${base}${path}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (json.retCode !== 0 || !json.result) throw new Error(json.retMsg || "Invalid Bybit response");
+      activeBybitBase = base;
+      return json;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error("Bybit API unreachable");
+}
+
+async function fetchBybitCandles(symbol, bar) {
+  const interval = EXCHANGES.bybit.intervalMap[bar] || "15";
+  const path = `/v5/market/kline?category=linear&symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=300`;
+  const json = await fetchBybitJson(path);
+  const list = json.result && Array.isArray(json.result.list) ? json.result.list : [];
+  if (!list.length) throw new Error("No data");
+  // Bybit returns newest candle first, so reverse to oldest -> newest.
+  return list.map(r => ({
+    ts: Number(r[0]),
+    open: Number(r[1]),
+    high: Number(r[2]),
+    low: Number(r[3]),
+    close: Number(r[4]),
+    vol: Number(r[5] || 0),
+  })).reverse();
+}
+
 async function fetchOKXCandles(pair, bar) {
   const url = `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(pair)}&bar=${encodeURIComponent(bar)}&limit=300`;
   const res = await fetch(url);
@@ -1427,6 +1561,77 @@ async function fetchOKXCandles(pair, bar) {
     close: Number(r[4]),
     vol: Number(r[5] || 0),
   })).reverse();
+}
+
+async function fetchBinanceCandles(symbol, bar) {
+  const binanceInterval = EXCHANGES.binance.intervalMap[bar] || "15m";
+  const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(binanceInterval)}&limit=300`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const rows = await res.json();
+  if (!Array.isArray(rows) || !rows.length) throw new Error("No data");
+  // Binance klines are already ordered oldest -> newest.
+  return rows.map(r => ({
+    ts: Number(r[0]),
+    open: Number(r[1]),
+    high: Number(r[2]),
+    low: Number(r[3]),
+    close: Number(r[4]),
+    vol: Number(r[5] || 0),
+  }));
+}
+
+function fetchExchangeCandles(pair, bar, ex = state.exchange) {
+  if (ex === "bybit") return fetchBybitCandles(pair, bar);
+  if (ex === "binance") return fetchBinanceCandles(pair, bar);
+  return fetchOKXCandles(pair, bar);
+}
+
+async function fetchExchangeTickers(ex = state.exchange) {
+  if (ex === "bybit") {
+    const json = await fetchBybitJson("/v5/market/tickers?category=linear");
+    const list = json.result && Array.isArray(json.result.list) ? json.result.list : [];
+    return list
+      .filter(t => t.symbol && t.symbol.endsWith("USDT") && !t.symbol.includes("-") && Number(t.turnover24h || t.volume24h || 0) > 0)
+      .map(t => ({
+        instId: t.symbol,
+        instType: "SWAP",
+        last: Number(t.lastPrice || 0),
+        chgPct: Number(t.price24hPcnt || 0) * 100,
+        vol: Number(t.turnover24h || t.volume24h || 0),
+      }))
+      .sort((a, b) => b.vol - a.vol);
+  }
+  if (ex === "binance") {
+    const res = await fetch("https://fapi.binance.com/fapi/v1/ticker/24hr");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const list = await res.json();
+    if (!Array.isArray(list)) throw new Error("Invalid Binance response");
+    return list
+      .filter(t => t.symbol && t.symbol.endsWith("USDT") && !t.symbol.includes("_") && Number(t.quoteVolume || 0) > 0)
+      .map(t => ({
+        instId: t.symbol,
+        instType: "SWAP",
+        last: Number(t.lastPrice || 0),
+        chgPct: Number(t.priceChangePercent || 0),
+        vol: Number(t.quoteVolume || 0),
+      }))
+      .sort((a, b) => b.vol - a.vol);
+  }
+  const [swapRes, spotRes] = await Promise.all([
+    fetch("https://www.okx.com/api/v5/market/tickers?instType=SWAP").then(r => r.json()),
+    fetch("https://www.okx.com/api/v5/market/tickers?instType=SPOT").then(r => r.json()),
+  ]);
+  const parse = (arr, instType) => (arr || [])
+    .filter(t => Number(t.volCcy24h || 0) > 0 && t.instId.includes("-USDT"))
+    .map(t => {
+      const last = Number(t.last || 0);
+      const open24 = Number(t.open24h || last);
+      const chgPct = open24 > 0 ? ((last - open24) / open24) * 100 : 0;
+      return { instId: t.instId, instType, last, chgPct, vol: Number(t.volCcy24h || 0) };
+    });
+  return [...parse(swapRes.data, "SWAP"), ...parse(spotRes.data, "SPOT")]
+    .sort((a, b) => b.vol - a.vol);
 }
 
 function generateDemoCandles(pair) {
@@ -2063,7 +2268,7 @@ function drawCharts(a) {
     tv.candleSeries.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: l.lineStyle, axisLabelVisible: true, title: l.title })
   ) : [];
 
-  const key = `${state.pair}|${state.tf}`;
+  const key = `${state.exchange}|${state.pair}|${state.tf}`;
   if (tv.pairKey !== key) {
     tv.pairKey = key;
     tv.userScrolling = false;
@@ -2101,7 +2306,7 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   updateSignalJournalStatuses(a);
   const capUsdt = Math.max(0, Number($("capitalInput").value) || 0);
   const allocPct = Math.min(100, Math.max(5, Number($("allocInput").value) || 50));
-  const levVal = pair.endsWith("-SWAP") ? Math.max(1, Number($("levInput").value) || 10) : 1;
+  const levVal = isPerpPair(pair) ? Math.max(1, Number($("levInput").value) || 10) : 1;
 
   const t = a.trade;
   const hasLocked = t && t.entry1 !== null;
@@ -2135,7 +2340,8 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   $("signalBadge").textContent = badgeText;
   $("signalReason").textContent = reason;
   $("priceMain").textContent = fmtPrice(a.last.close);
-  $("priceSub").textContent = `${bar} · ${isLive ? "Live OKX" : "Mode Demo"} · ${levVal}x`;
+  const exLabel = EXCHANGES[state.exchange].label;
+  $("priceSub").textContent = `${bar} · ${isLive ? `Live ${exLabel}` : "Mode Demo"} · ${levVal}x`;
   $("favBtn").textContent = state.favs.has(pair) ? "★" : "☆";
   $("favBtn").setAttribute("aria-pressed", String(state.favs.has(pair)));
 
@@ -2188,7 +2394,7 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
   ).join("");
 
   $("statusDot").className = isLive ? "dot" : "dot offline";
-  const streamTag = (state.wsBiz && state.wsBiz.readyState === 1) ? "Real-time WS" : "Live OKX";
+  const streamTag = (state.exchange === "okx" && state.wsBiz && state.wsBiz.readyState === 1) ? "Real-time WS" : `Live ${exLabel}`;
   $("statusText").textContent = isLive
     ? `${streamTag} · ${new Date().toLocaleTimeString("id-ID")}`
     : `Mode Demo (Offline) · ${new Date().toLocaleTimeString("id-ID")}`;
@@ -2247,11 +2453,12 @@ function renderCoinList() {
     const sc = state.scanResults.get(t.instId);
     const badge = sc
       ? `<span class="tag ${sc.adx < 18 ? "SW" : sc.dir}">${sc.adx < 18 ? "SW" : sc.dir} ${sc.score}/7</span>`
-      : `<span class="tag">${t.instType}</span>`;
+      : `<span class="tag">${state.exchange === "okx" ? t.instType : "PERP"}</span>`;
     const volPct = Math.max(4, Math.min(100, Math.round(((t.vol || 0) / maxVol) * 100)));
+    const shortName = t.instId.replace("-USDT-SWAP", "").replace("-USDT", "").replace(/USDT$/, "");
     return `<button type="button" class="coin-item ${t.instId === state.pair ? "active" : ""}" data-pair="${t.instId}">
       <div style="min-width:0;">
-        <div class="coin-name"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.instId.replace("-USDT-SWAP", "").replace("-USDT", "")}</span> ${badge}</div>
+        <div class="coin-name"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${shortName}</span> ${badge}</div>
         <div class="coin-meta"><span>${t.instId}</span></div>
       </div>
       <div class="coin-right">
@@ -2264,39 +2471,35 @@ function renderCoinList() {
 }
 
 async function loadAllTickers() {
+  const reqEx = state.exchange;
   try {
-    const [swapRes, spotRes] = await Promise.all([
-      fetch("https://www.okx.com/api/v5/market/tickers?instType=SWAP").then(r => r.json()),
-      fetch("https://www.okx.com/api/v5/market/tickers?instType=SPOT").then(r => r.json()),
-    ]);
-    const parse = (arr, instType) => (arr || [])
-      .filter(t => Number(t.volCcy24h || 0) > 0 && t.instId.includes("-USDT"))
-      .map(t => {
-        const last = Number(t.last || 0);
-        const open24 = Number(t.open24h || last);
-        const chgPct = open24 > 0 ? ((last - open24) / open24) * 100 : 0;
-        return { instId: t.instId, instType, last, chgPct, vol: Number(t.volCcy24h || 0) };
-      });
-    state.tickers = [...parse(swapRes.data, "SWAP"), ...parse(spotRes.data, "SPOT")]
-      .sort((a, b) => b.vol - a.vol);
+    const list = await fetchExchangeTickers(reqEx);
+    if (state.exchange !== reqEx) return;
+    state.tickers = list;
     renderCoinList();
   } catch (_) {
-    state.tickers = ["BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "XRP-USDT-SWAP", "PEPE-USDT-SWAP"]
-      .map(id => ({ instId: id, instType: "SWAP", last: 0, chgPct: 0, vol: 1 }));
+    if (state.exchange !== reqEx) return;
+    const fallback = reqEx === "okx"
+      ? ["BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "XRP-USDT-SWAP", "PEPE-USDT-SWAP"]
+      : ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT"];
+    state.tickers = fallback.map(id => ({ instId: id, instType: "SWAP", last: 0, chgPct: 0, vol: 1 }));
     renderCoinList();
   }
 }
 
 async function runQuickScan() {
   const btn = $("scanTopBtn");
+  const reqEx = state.exchange;
   btn.textContent = "Scanning...";
   btn.disabled = true;
   const targets = state.tickers
-    .filter(t => state.market === "ALL" || t.instType === state.market)
+    .filter(t => reqEx !== "okx" || state.market === "ALL" || t.instType === state.market)
     .slice(0, 20);
   for (const t of targets) {
+    if (state.exchange !== reqEx) break;
     try {
-      const candles = await fetchOKXCandles(t.instId, state.tf);
+      const candles = await fetchExchangeCandles(t.instId, state.tf, reqEx);
+      if (state.exchange !== reqEx) break;
       const a = analyzeCandles(candles, [], state.htfBar);
       state.scanResults.set(t.instId, { dir: a.status, score: a.activeScore, adx: a.lastADX });
       const isFav = state.favs.has(t.instId);
@@ -2311,29 +2514,34 @@ async function runQuickScan() {
   }
   btn.textContent = "Scan Top 20";
   btn.disabled = false;
-  state.tab = "signals";
-  document.querySelectorAll("#listTabs .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "signals"));
-  renderCoinList();
+  if (state.exchange === reqEx) {
+    state.tab = "signals";
+    document.querySelectorAll("#listTabs .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "signals"));
+    renderCoinList();
+  }
 }
 
 async function updateChart() {
-  state.pair = normalizePair($("pairInput").value);
+  const reqEx = state.exchange;
+  state.pair = normalizePair($("pairInput").value, reqEx);
   $("pairInput").value = state.pair;
   state.htfBar = getHtfBar(state.tf);
-  localStorage.setItem("okx_pair", state.pair);
-  localStorage.setItem("okx_tf", state.tf);
+  localStorage.setItem(exKey("pair", reqEx), state.pair);
+  localStorage.setItem(exKey("tf", reqEx), state.tf);
   renderCoinList();
   try {
     const [ltf, htf] = await Promise.all([
-      fetchOKXCandles(state.pair, state.tf),
-      fetchOKXCandles(state.pair, state.htfBar).catch(() => []),
+      fetchExchangeCandles(state.pair, state.tf, reqEx),
+      fetchExchangeCandles(state.pair, state.htfBar, reqEx).catch(() => []),
     ]);
+    if (state.exchange !== reqEx) return;
     state.candles = ltf;
     state.htfCandles = htf;
     state.isLive = true;
     renderWorkspace(state.pair, state.tf, state.candles, true, state.htfCandles, state.htfBar);
-    connectCandleWS();
+    if (reqEx === "okx") connectCandleWS();
   } catch (_) {
+    if (state.exchange !== reqEx) return;
     state.candles = generateDemoCandles(state.pair);
     state.htfCandles = [];
     state.isLive = false;
@@ -2341,7 +2549,55 @@ async function updateChart() {
   }
 }
 
+function closeWebSockets() {
+  state.wsSubKey = "";
+  if (state.wsBiz) {
+    const ws = state.wsBiz;
+    state.wsBiz = null;
+    try { ws.close(); } catch (_) {}
+  }
+  if (state.wsPub) {
+    const ws = state.wsPub;
+    state.wsPub = null;
+    try { ws.close(); } catch (_) {}
+  }
+}
+
+function switchExchange(nextEx) {
+  if (!EXCHANGES[nextEx] || nextEx === state.exchange) return;
+  closeWebSockets();
+  state.exchange = nextEx;
+  localStorage.setItem("active_exchange", nextEx);
+  const cfg = EXCHANGES[nextEx];
+  state.pair = localStorage.getItem(exKey("pair", nextEx)) || cfg.defaultPair;
+  state.tf = localStorage.getItem(exKey("tf", nextEx)) || "15m";
+  state.market = cfg.hasSpot ? (localStorage.getItem(exKey("market", nextEx)) || "SWAP") : "SWAP";
+  state.favs = loadFavsFor(nextEx);
+  state.scanResults.clear();
+  state.tickers = [];
+  state.candles = [];
+  state.htfCandles = [];
+  state.lastAnalysis = null;
+  state.tab = "all";
+  tv.pairKey = "";
+  document.querySelectorAll("#listTabs .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "all"));
+  syncExchangeUI();
+  $("pairTitle").textContent = state.pair;
+  $("statusText").textContent = `Menghubungkan ${cfg.label} API...`;
+  $("signalReason").textContent = `Memuat 300 candle dari ${cfg.label}...`;
+  $("pairCountInfo").textContent = "Memuat daftar koin...";
+  $("coinList").innerHTML = "";
+  renderJournalTable();
+  state.countdown = state.autoSec;
+  updateAutoLabel();
+  loadAllTickers().then(() => {
+    if (state.exchange === "okx") connectTickerWS();
+  });
+  updateChart();
+}
+
 function connectCandleWS() {
+  if (state.exchange !== "okx") return;
   const channel = `candle${state.tf}`;
   const key = `${state.pair}|${channel}`;
   if (state.wsBiz && state.wsBiz.readyState === 1 && state.wsSubKey === key) return;
@@ -2398,9 +2654,9 @@ function connectCandleWS() {
 
     ws.onclose = () => {
       if (pingTimer) clearInterval(pingTimer);
-      if (state.wsBiz === ws && state.auto) {
+      if (state.exchange === "okx" && state.wsBiz === ws && state.auto) {
         setTimeout(() => {
-          if (state.wsSubKey === key) connectCandleWS();
+          if (state.exchange === "okx" && state.wsSubKey === key) connectCandleWS();
         }, 3000);
       }
     };
@@ -2408,6 +2664,7 @@ function connectCandleWS() {
 }
 
 function connectTickerWS() {
+  if (state.exchange !== "okx") return;
   if (state.wsPub && state.wsPub.readyState === 1) return;
   try {
     const ws = new WebSocket("wss://ws.okx.com:8443/ws/v5/public");
@@ -2446,7 +2703,7 @@ function connectTickerWS() {
 
     ws.onclose = () => {
       if (pingTimer) clearInterval(pingTimer);
-      if (state.auto) setTimeout(connectTickerWS, 4000);
+      if (state.exchange === "okx" && state.wsPub === ws && state.auto) setTimeout(connectTickerWS, 4000);
     };
   } catch (_) {}
 }
@@ -2459,9 +2716,14 @@ $("coinList").addEventListener("click", (e) => {
   updateChart();
 });
 $("coinSearch").addEventListener("input", renderCoinList);
+$("exchangePills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".ex-btn");
+  if (!btn) return;
+  switchExchange(btn.dataset.ex);
+});
 $("marketFilter").addEventListener("change", (e) => {
   state.market = e.target.value;
-  localStorage.setItem("okx_market", state.market);
+  localStorage.setItem(exKey("market"), state.market);
   renderCoinList();
 });
 $("listTabs").addEventListener("click", (e) => {
@@ -2480,8 +2742,9 @@ $("tfPills").addEventListener("click", (e) => {
 });
 $("favBtn").addEventListener("click", () => {
   if (state.favs.has(state.pair)) state.favs.delete(state.pair); else state.favs.add(state.pair);
-  localStorage.setItem("okx_favs", JSON.stringify([...state.favs]));
+  localStorage.setItem(exKey("favs"), JSON.stringify([...state.favs]));
   $("favBtn").textContent = state.favs.has(state.pair) ? "★" : "☆";
+  $("favBtn").setAttribute("aria-pressed", String(state.favs.has(state.pair)));
   renderCoinList();
 });
 $("scanTopBtn").addEventListener("click", runQuickScan);
@@ -2642,8 +2905,10 @@ $("fullscreenBtn").addEventListener("click", () => {
 });
 
 window.addEventListener("DOMContentLoaded", () => {
-  document.querySelectorAll("#tfPills .tf-btn").forEach(b => b.classList.toggle("active", b.dataset.tf === state.tf));
-  loadAllTickers().then(connectTickerWS);
+  syncExchangeUI();
+  loadAllTickers().then(() => {
+    if (state.exchange === "okx") connectTickerWS();
+  });
   updateChart();
   setInterval(() => {
     if (!state.auto) return;
@@ -2748,7 +3013,7 @@ $("onlyFavsInput")?.addEventListener("change", (e) => localStorage.setItem("okx_
 
 function getSignalJournal() {
   try {
-    return JSON.parse(localStorage.getItem("okx_signal_journal") || "[]");
+    return JSON.parse(localStorage.getItem(exKey("signal_journal")) || "[]");
   } catch (_) {
     return [];
   }
@@ -2756,7 +3021,7 @@ function getSignalJournal() {
 
 function saveSignalJournal(journal) {
   try {
-    localStorage.setItem("okx_signal_journal", JSON.stringify(journal.slice(0, 200)));
+    localStorage.setItem(exKey("signal_journal"), JSON.stringify(journal.slice(0, 200)));
   } catch (_) {}
 }
 
@@ -2807,14 +3072,14 @@ $("exportCsvBtn")?.addEventListener("click", () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `okx_signal_journal_${new Date().toISOString().slice(0,10)}.csv`;
+  a.download = `${state.exchange}_signal_journal_${new Date().toISOString().slice(0,10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 });
 
 $("clearJournalBtn")?.addEventListener("click", () => {
   if (confirm("Hapus seluruh jurnal sinyal terrekam?")) {
-    localStorage.removeItem("okx_signal_journal");
+    localStorage.removeItem(exKey("signal_journal"));
     renderJournalTable();
   }
 });
