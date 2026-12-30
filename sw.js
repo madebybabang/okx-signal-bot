@@ -1,4 +1,4 @@
-const CACHE_NAME = "multi-signal-pwa-v6.0";
+const CACHE_NAME = "multi-signal-pwa-v6.1";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,6 +6,16 @@ const APP_SHELL = [
   "./icon.svg"
 ];
 const LIVE_API_HOSTS = ["bybit.com", "bytick.com", "okx.com", "binance.com"];
+const NETWORK_FIRST_PATHS = ["/", "/index.html"];
+
+// Halaman dashboard harus selalu diambil dari jaringan agar update GitHub Pages
+// langsung terpakai. Cache hanya dipakai sebagai fallback saat offline.
+function isNetworkFirst(request, url) {
+  if (request.mode === "navigate") {
+    return true;
+  }
+  return url.origin === self.location.origin && NETWORK_FIRST_PATHS.includes(url.pathname.replace(/\/+$/, "") || "/");
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -28,11 +38,31 @@ self.addEventListener("fetch", (event) => {
   if (LIVE_API_HOSTS.some((h) => url.hostname.includes(h)) || event.request.method !== "GET") {
     return;
   }
+
+  const canCache = url.origin === self.location.origin;
+
+  if (isNetworkFirst(event.request, url)) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.ok && canCache) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches.match(event.request).then((cached) => cached || caches.match("./index.html"))
+        )
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const fetchPromise = fetch(event.request)
         .then((response) => {
-          if (response && response.ok && url.origin === self.location.origin) {
+          if (response && response.ok && canCache) {
             const clone = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
           }
