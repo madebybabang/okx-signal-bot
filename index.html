@@ -202,6 +202,27 @@
     }
     .sidebar-head { padding: 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
     .search-row { display: flex; gap: 6px; }
+    .search-input-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+    .search-input-wrap .input { padding-right: 28px; }
+    .search-clear {
+      position: absolute;
+      right: 6px;
+      width: 20px;
+      height: 20px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .search-clear:hover { color: var(--text); background: var(--card-2); }
+    .search-clear[hidden] { display: none; }
     .input {
       background: var(--card);
       color: var(--text);
@@ -712,7 +733,10 @@
     <aside class="sidebar" id="sidebarPane" data-mob="market">
       <div class="sidebar-head">
         <div class="search-row">
-          <input id="coinSearch" class="input" aria-label="Cari koin" placeholder="Cari koin Bybit (SOL, PEPE...)" />
+          <div class="search-input-wrap">
+            <input id="coinSearch" class="input" aria-label="Cari koin" placeholder="Cari koin Bybit (SOL, PEPE...)" />
+            <button type="button" id="coinSearchClear" class="search-clear" aria-label="Hapus pencarian" hidden>&times;</button>
+          </div>
           <select id="marketFilter" class="input" aria-label="Filter Tipe Market">
             <option value="SWAP" selected>SWAP</option>
             <option value="SPOT">SPOT</option>
@@ -1667,7 +1691,7 @@ async function fetchExchangeTickers(ex = state.exchange) {
     const json = await fetchBybitJson("/v5/market/tickers?category=linear");
     const list = json.result && Array.isArray(json.result.list) ? json.result.list : [];
     return list
-      .filter(t => t.symbol && t.symbol.endsWith("USDT") && !t.symbol.includes("-") && !isNonCryptoPair(t.symbol) && Number(t.turnover24h || t.volume24h || 0) > 0)
+      .filter(t => t.symbol && t.symbol.endsWith("USDT") && !t.symbol.includes("-") && Number(t.turnover24h || t.volume24h || 0) > 0)
       .map(t => ({
         instId: t.symbol,
         instType: "SWAP",
@@ -1683,7 +1707,7 @@ async function fetchExchangeTickers(ex = state.exchange) {
     const list = await res.json();
     if (!Array.isArray(list)) throw new Error("Invalid Binance response");
     return list
-      .filter(t => t.symbol && t.symbol.endsWith("USDT") && !t.symbol.includes("_") && !isNonCryptoPair(t.symbol) && Number(t.quoteVolume || 0) > 0)
+      .filter(t => t.symbol && t.symbol.endsWith("USDT") && !t.symbol.includes("_") && Number(t.quoteVolume || 0) > 0)
       .map(t => ({
         instId: t.symbol,
         instType: "SWAP",
@@ -1698,7 +1722,7 @@ async function fetchExchangeTickers(ex = state.exchange) {
     fetch("https://www.okx.com/api/v5/market/tickers?instType=SPOT").then(r => r.json()),
   ]);
   const parse = (arr, instType) => (arr || [])
-    .filter(t => Number(t.volCcy24h || 0) > 0 && t.instId.includes("-USDT") && !isNonCryptoPair(t.instId))
+    .filter(t => Number(t.volCcy24h || 0) > 0 && t.instId.includes("-USDT"))
     .map(t => {
       const last = Number(t.last || 0);
       const open24 = Number(t.open24h || last);
@@ -2502,11 +2526,25 @@ function renderWorkspace(pair, bar, candles, isLive, htfCandles = state.htfCandl
 }
 
 function renderCoinList() {
-  const q = $("coinSearch").value.trim().toUpperCase();
+  const rawQ = $("coinSearch").value;
+  const q = rawQ.trim().toUpperCase();
+  const clearBtn = $("coinSearchClear");
+  if (clearBtn) clearBtn.hidden = rawQ.length === 0;
   const mkt = state.market;
   let list = state.tickers.filter(t => {
     if (mkt !== "ALL" && t.instType !== mkt) return false;
-    if (q && !t.instId.includes(q)) return false;
+    const base = baseTicker(t.instId);
+    const nonCrypto = NON_CRYPTO_TICKERS.has(base);
+    if (!q) {
+      if (nonCrypto) return false;
+    } else {
+      const sym = t.instId.toUpperCase();
+      if (nonCrypto) {
+        if (base !== q && sym !== q) return false;
+      } else if (!sym.includes(q) && !base.includes(q)) {
+        return false;
+      }
+    }
     if (state.tab === "fav" && !state.favs.has(t.instId)) return false;
     if (state.tab === "signals") {
       const sc = state.scanResults.get(t.instId);
@@ -2517,6 +2555,18 @@ function renderCoinList() {
 
   if (state.tab === "gainers") {
     list = list.slice().sort((a, b) => Math.abs(b.chgPct) - Math.abs(a.chgPct));
+  } else if (q) {
+    list = list.slice().sort((a, b) => {
+      const aBase = baseTicker(a.instId);
+      const bBase = baseTicker(b.instId);
+      const aExact = aBase === q || a.instId.toUpperCase() === q ? 1 : 0;
+      const bExact = bBase === q || b.instId.toUpperCase() === q ? 1 : 0;
+      if (aExact !== bExact) return bExact - aExact;
+      const aStarts = aBase.startsWith(q) ? 1 : 0;
+      const bStarts = bBase.startsWith(q) ? 1 : 0;
+      if (aStarts !== bStarts) return bStarts - aStarts;
+      return (b.vol || 0) - (a.vol || 0);
+    });
   }
 
   $("pairCountInfo").textContent = `${list.length} koin aktif`;
@@ -2793,6 +2843,22 @@ $("coinList").addEventListener("click", (e) => {
   updateChart();
 });
 $("coinSearch").addEventListener("input", renderCoinList);
+$("coinSearch").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const topItem = $("coinList")?.querySelector(".coin-item");
+  const q = $("coinSearch").value.trim().toUpperCase();
+  const targetPair = topItem ? topItem.dataset.pair : q;
+  if (!targetPair) return;
+  $("pairInput").value = targetPair;
+  if (window.innerWidth <= 1023) switchMobileView("chart");
+  updateChart();
+});
+$("coinSearchClear")?.addEventListener("click", () => {
+  $("coinSearch").value = "";
+  renderCoinList();
+  $("coinSearch").focus();
+});
 $("exchangePills")?.addEventListener("click", (e) => {
   const btn = e.target.closest(".ex-btn");
   if (!btn) return;
