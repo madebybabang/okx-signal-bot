@@ -331,6 +331,7 @@ if showTable and barstate.islast
     // Position sizing berbasis risiko atau target profit
     avgTpPct          = (tp1Pct + tp2Pct) / 2.0
     tpNetRate         = avgTpPct - feeRtPct
+    recPosOk          = useSizing and not na(slPctVal) and slPctVal > 0 and (sizingMode == "Target Profit ($)" ? (targetProfitUsd > 0 and tpNetRate > 0) : (maxRiskUsd > 0))
     targetNotional    = (tpNetRate > 0 and not na(avgTpPct) and avgTpPct > 0) ? (targetProfitUsd / (tpNetRate / 100.0)) : 0.0
     riskNotional      = recPosOk ? maxRiskUsd / (slPctVal / 100.0) : 0.0
     recPositionUsd    = recPosOk ? (sizingMode == "Target Profit ($)" ? targetNotional : riskNotional) : 0.0
