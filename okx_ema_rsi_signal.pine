@@ -1,5 +1,5 @@
 //@version=6
-indicator("Universal 2-Way Signal ULTRA v3.7 (LONG / SHORT) | MTF + ATR + Futures + BEP + Risk", overlay=true, max_labels_count=120)
+indicator("Universal 2-Way Signal ULTRA v3.8 (LONG / SHORT) | MTF + ATR + Futures + BEP + Risk", overlay=true, max_labels_count=120)
 
 // Technical indicator inputs
 grpInd       = "INDIKATOR TEKNIKAL"
@@ -8,7 +8,7 @@ emaSlowLen   = input.int(21,  "EMA Lambat", minval=1, group=grpInd)
 emaMidLen    = input.int(50,  "EMA Menengah", minval=10, group=grpInd)
 emaTrendLen  = input.int(200, "EMA Trend Besar", minval=20, group=grpInd)
 htfTf        = input.timeframe("60", "Timeframe Konfirmasi (MTF)", group=grpInd)
-rsiLen       = input.int(14,  "RSI Length", minval=1, group=grpInd)
+rsiLen       = input.int(9,   "RSI Length (v3.8: 9)", minval=1, group=grpInd)
 adxLen       = input.int(14,  "ADX Length", minval=5, group=grpInd)
 adxMin       = input.float(18.0, "Minimal ADX (Anti-Sideways)", step=1.0, group=grpInd)
 volLen       = input.int(20,  "Volume SMA Length", minval=5, group=grpInd)
@@ -27,6 +27,9 @@ useMtfFilter     = input.bool(true,  "Filter Wajib Searah EMA 200 (MTF)", group=
 useVwapFilter    = input.bool(false, "Filter Wajib Searah VWAP", group=grpFilter)
 cooldownBars     = input.int(5,      "Cooldown Anti-Spam (Candle)", minval=0, maxval=30, group=grpFilter)
 onlyConfirmed    = input.bool(true,  "Sinyal Hanya Saat Candle Tutup (Anti-Repaint)", group=grpFilter)
+useDailySlGuard  = input.bool(true,  "Gunakan Daily SL Guard (Max 2 SL/Hari)", group=grpFilter)
+maxDailySl       = input.int(2,      "Batas Maksimal SL Harian", minval=1, maxval=10, group=grpFilter)
+lockWhileOpen    = input.bool(true,  "Blokir Sinyal Baru Saat Trade Masih Terbuka", group=grpFilter)
 
 // Optional position sizing and leverage
 grpPos           = "MODAL & LEVERAGE (OPSIONAL | 0 = UNIVERSAL)"
@@ -53,7 +56,7 @@ fundingWarnMins = input.int(15,     "Peringatan Sebelum Funding (Menit)", minval
 
 // Visual display and panel options
 grpUI            = "TAMPILAN VISUAL"
-panelTheme       = input.string("Light", "Tema Panel Info", options=["Light", "Dark"], group=grpUI)
+panelTheme       = input.string("Dark", "Tema Panel Info", options=["Light", "Dark"], group=grpUI)
 hideClosedLevels = input.bool(true,  "Bersihkan Garis Setelah TP2 / SL / BEP", group=grpUI)
 showEma50        = input.bool(false, "Tampilkan Garis EMA 50", group=grpUI)
 showEma200       = input.bool(true,  "Tampilkan Garis EMA 200", group=grpUI)
@@ -144,6 +147,13 @@ candShortTp1P  = candShortAvg > 0 ? (candShortRisk * tp1RR) / candShortAvg : 0.0
 candShortTp2P  = candShortAvg > 0 ? (candShortRisk * tp2RR) / candShortAvg : 0.0
 candShortNet   = (notionalTotal * 0.5) * (candShortTp1P + candShortTp2P) - feeTotalUsd
 
+// Daily SL Guard state
+var int dailySlCount = 0
+if timeframe.change("D")
+    dailySlCount := 0
+
+dailySlLocked = useDailySlGuard and dailySlCount >= maxDailySl
+
 // Signal conditions with cooldown and filters
 var int lastSignalBar = -999
 cooldownOk = (bar_index - lastSignalBar) >= cooldownBars
@@ -155,8 +165,11 @@ confirmOk     = not onlyConfirmed or barstate.isconfirmed
 longProfitOk  = not requireMinProfit or not useSizing or minProfitUsd <= 0 or candLongNet >= minProfitUsd
 shortProfitOk = not requireMinProfit or not useSizing or minProfitUsd <= 0 or candShortNet >= minProfitUsd
 
-longCond  = confirmOk and cooldownOk and rawLong  and longScore  >= minScoreReq and (not useAdxFilter or adxOk) and (not useAtrFilter or atrOk) and (not useTrendFilter or trendFilterBull) and (not useMtfFilter or mtfFilterBull) and (not useVwapFilter or vwapFilterBull) and longProfitOk
-shortCond = confirmOk and cooldownOk and rawShort and shortScore >= minScoreReq and (not useAdxFilter or adxOk) and (not useAtrFilter or atrOk) and (not useTrendFilter or trendFilterBear) and (not useMtfFilter or mtfFilterBear) and (not useVwapFilter or vwapFilterBear) and shortProfitOk
+isTradeOpenPre = status == "AKTIF" or status == "TP 1 -> BEP"
+tradeLock      = lockWhileOpen and isTradeOpenPre
+
+longCond  = confirmOk and cooldownOk and not dailySlLocked and not tradeLock and rawLong  and longScore  >= minScoreReq and (not useAdxFilter or adxOk) and (not useAtrFilter or atrOk) and (not useTrendFilter or trendFilterBull) and (not useMtfFilter or mtfFilterBull) and (not useVwapFilter or vwapFilterBull) and longProfitOk
+shortCond = confirmOk and cooldownOk and not dailySlLocked and not tradeLock and rawShort and shortScore >= minScoreReq and (not useAdxFilter or adxOk) and (not useAtrFilter or atrOk) and (not useTrendFilter or trendFilterBear) and (not useMtfFilter or mtfFilterBear) and (not useVwapFilter or vwapFilterBear) and shortProfitOk
 
 if longCond or shortCond
     lastSignalBar := bar_index
@@ -230,7 +243,12 @@ else if shortCond
 else if status == "AKTIF" or status == "TP 1 -> BEP"
     if lastDir == "LONG"
         if low <= slActive
-            status := status == "TP 1 -> BEP" ? "BEP EXIT" : "KENA SL"
+            if status == "TP 1 -> BEP"
+                status := "BEP EXIT"
+            else
+                status := "KENA SL"
+                if useDailySlGuard
+                    dailySlCount += 1
         else if high >= tp2
             status := "TP 2 HIT"
         else if high >= tp1 and status == "AKTIF"
@@ -239,7 +257,12 @@ else if status == "AKTIF" or status == "TP 1 -> BEP"
             tp1HitEvt := true
     else if lastDir == "SHORT"
         if high >= slActive
-            status := status == "TP 1 -> BEP" ? "BEP EXIT" : "KENA SL"
+            if status == "TP 1 -> BEP"
+                status := "BEP EXIT"
+            else
+                status := "KENA SL"
+                if useDailySlGuard
+                    dailySlCount += 1
         else if low <= tp2
             status := "TP 2 HIT"
         else if low <= tp1 and status == "AKTIF"
@@ -277,7 +300,7 @@ minsLeft      = minsToFunding % 60
 isNearFunding = minsToFunding <= fundingWarnMins
 
 // Adaptive Light/Dark info panel
-var table panel = table.new(position.top_right, 2, 25, border_width=1)
+var table panel = table.new(position.top_right, 2, 26, border_width=1)
 if showTable and barstate.islast
     isLight    = panelTheme == "Light"
     panelBg    = isLight ? color.new(#f8fafc, 5) : color.new(#0b0f17, 15)
@@ -347,8 +370,8 @@ if showTable and barstate.islast
     tp2GrossUsd   = halfNotional * (tp2Pct / 100.0)
     totalNetTpUsd = sizingMode == "Target Profit ($)" ? targetProfitUsd : ((tp1GrossUsd + tp2GrossUsd) - estFeeUsd)
     netRoePct     = marginUsedUsd > 0 ? (totalNetTpUsd / marginUsedUsd) * 100.0 : 0.0
-    slLossUsd     = isBepOn ? 0.0 : effectiveNotional * (na(slPctVal) ? 0.0 : slPctVal / 100.0) + (sizingMode == "Target Profit ($)" ? 0.0 : estFeeUsd)
-    calcRiskUsd   = effectiveNotional * (na(slPctVal) ? 0.0 : slPctVal / 100.0)
+    slLossUsd     = isBepOn ? 0.0 : effectiveNotional * (na(slPctVal) ? 0.0 : slPctVal / 100.0) + estFeeUsd
+    calcRiskUsd   = effectiveNotional * (na(slPctVal) ? 0.0 : slPctVal / 100.0) + estFeeUsd
     calcRiskPct   = balanceUsdt > 0 ? (calcRiskUsd / balanceUsdt) * 100.0 : 0.0
 
     e1Txt  = na(entry1) ? "-" : str.tostring(entry1, format.mintick) + " (" + (e1DiffPct >= 0 ? "+" : "") + str.tostring(e1DiffPct, "0.00") + "%" + (useSizing ? " | $" + str.tostring(halfNotional, "0.00") : "") + ")"
@@ -364,6 +387,9 @@ if showTable and barstate.islast
     maxRiskTxt  = useSizing ? (sizingMode == "Target Profit ($)" ? "$" + str.tostring(calcRiskUsd, "0.00") + " (" + str.tostring(calcRiskPct, "0.0") + "% modal | TP $" + str.tostring(targetProfitUsd, "0.00") + ")" : "$" + str.tostring(maxRiskUsd, "0.00") + " (" + str.tostring(maxRiskPct, "0.0") + "% dari $" + str.tostring(balanceUsdt, "0.00") + ")") : "-"
     maxRiskCol  = useSizing and (calcRiskPct > 15.0 or (sizingMode == "Maks Risiko (%)" and maxRiskPct > 15.0) or marginUsedUsd > balanceUsdt) ? cRed : cMuted
 
+    dailySlTxt  = useDailySlGuard ? (dailySlCount >= maxDailySl ? "LOCKED (" + str.tostring(dailySlCount) + "/" + str.tostring(maxDailySl) + ")" : str.tostring(dailySlCount) + "/" + str.tostring(maxDailySl)) : "OFF"
+    dailySlCol  = useDailySlGuard and dailySlCount >= maxDailySl ? cRed : cMuted
+
     // Jarak harga sekarang ke target saat trade AKTIF
     inEntryZone = not na(entry1) and not na(entry2) and close >= math.min(entry1, entry2) and close <= math.max(entry1, entry2)
     distTp1     = na(tp1) or close == 0 ? 0.0 : math.abs(tp1 - close) / close * 100.0
@@ -372,7 +398,7 @@ if showTable and barstate.islast
     progCol     = status == "TP 2 HIT" ? cGreen : status == "KENA SL" ? cRed : status == "BEP EXIT" or status == "TP 1 -> BEP" ? cAmber : inEntryZone ? cBlue : cCyan
 
     // Section 0: Status & Info
-    table.cell(panel, 0, 0,  "📌 STATUS & INFO (v3.7)",  text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
+    table.cell(panel, 0, 0,  "📌 STATUS & INFO (v3.8)",  text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
     table.cell(panel, 1, 0,  "",                         text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
     table.merge_cells(panel, 0, 0, 1, 0)
 
@@ -380,58 +406,60 @@ if showTable and barstate.islast
     table.cell(panel, 1, 1,  sigLabel,        text_color=dirColor,   text_size=size.small, text_halign=text.align_right)
     table.cell(panel, 0, 2,  "Status Trade",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
     table.cell(panel, 1, 2,  status,          text_color=statColor,  text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 3,  "Jarak Target",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 3,  progTxt,         text_color=progCol,    text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 4,  "Funding Rate",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 4,  fundTxt,         text_color=fundCol,    text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 3,  "Batas SL Harian", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 3,  dailySlTxt,      text_color=dailySlCol, text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 4,  "Jarak Target",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 4,  progTxt,         text_color=progCol,    text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 5,  "Funding Rate",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 5,  fundTxt,         text_color=fundCol,    text_size=size.small, text_halign=text.align_right)
 
     // Section 1: Confluence & Indicators
-    table.cell(panel, 0, 5,  "📊 KONFLUENSI TREN", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
-    table.cell(panel, 1, 5,  "",                   text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
-    table.merge_cells(panel, 0, 5, 1, 5)
+    table.cell(panel, 0, 6,  "📊 KONFLUENSI TREN", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
+    table.cell(panel, 1, 6,  "",                   text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
+    table.merge_cells(panel, 0, 6, 1, 6)
 
-    table.cell(panel, 0, 6,  "Trend EMA200",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 6,  trendTxt,        text_color=trendCol,   text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 7,  "MTF EMA200",    text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 7,  mtfTxt,          text_color=mtfCol,     text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 8,  "EMA Stack",     text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 8,  stackTxt,        text_color=stackCol,   text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 9,  "VWAP",          text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 9,  vwapTxt,         text_color=vwapCol,    text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 10, "ADX (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 10, adxTxt,          text_color=adxCol,     text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 11, "MACD",          text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 11, macdTxt,         text_color=macdCol,    text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 12, "Volume (RVOL)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 12, volTxt,          text_color=volCol,     text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 13, "RSI (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 13, str.tostring(rsiVal, "0.0") + rsiZone, text_color=cPurple, text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 14, "ATR (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 14, atrTxt,          text_color=atrCol,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 7,  "Trend EMA200",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 7,  trendTxt,        text_color=trendCol,   text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 8,  "MTF EMA200",    text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 8,  mtfTxt,          text_color=mtfCol,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 9,  "EMA Stack",     text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 9,  stackTxt,        text_color=stackCol,   text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 10, "VWAP",          text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 10, vwapTxt,         text_color=vwapCol,    text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 11, "ADX (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 11, adxTxt,          text_color=adxCol,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 12, "MACD",          text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 12, macdTxt,         text_color=macdCol,    text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 13, "Volume (RVOL)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 13, volTxt,          text_color=volCol,     text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 14, "RSI (9)",       text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 14, str.tostring(rsiVal, "0.0") + rsiZone, text_color=cPurple, text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 15, "ATR (14)",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 15, atrTxt,          text_color=atrCol,     text_size=size.small, text_halign=text.align_right)
 
     // Section 2: Levels, Sizing & Risk
-    table.cell(panel, 0, 15, "🎯 LEVEL & RISIKO (FUTURES)", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
-    table.cell(panel, 1, 15, "",                            text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
-    table.merge_cells(panel, 0, 15, 1, 15)
+    table.cell(panel, 0, 16, "🎯 LEVEL & RISIKO (FUTURES)", text_color=hdrCol, text_size=size.small, text_halign=text.align_center, bgcolor=hdrBg)
+    table.cell(panel, 1, 16, "",                            text_color=hdrCol, text_size=size.small, bgcolor=hdrBg)
+    table.merge_cells(panel, 0, 16, 1, 16)
 
-    table.cell(panel, 0, 16, "Entry 1 (50%)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 16, e1Txt,           text_color=cCyan,  text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 17, "Entry 2 (50%)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 17, e2Txt,           text_color=cBlue,  text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 18, "TP 1 (50%)",    text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 18, tp1Txt,          text_color=cGreen, text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 19, "TP 2 (50%)",    text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 19, tp2Txt,          text_color=cGreen, text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 20, slLabel,         text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 20, slTxt,           text_color=slCol,  text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 21, "Est. R:R",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 21, rrTxt,           text_color=cAmber, text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 22, "Margin / Lev",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 22, marginTxt,       text_color=marginCol,   text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 23, "Total Net TP",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 23, totalNetTxt,     text_color=totalNetCol, text_size=size.small, text_halign=text.align_right)
-    table.cell(panel, 0, 24, "Max Risk ($)",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
-    table.cell(panel, 1, 24, maxRiskTxt,      text_color=maxRiskCol,  text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 17, "Entry 1 (50%)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 17, e1Txt,           text_color=cCyan,  text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 18, "Entry 2 (50%)", text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 18, e2Txt,           text_color=cBlue,  text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 19, "TP 1 (50%)",    text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 19, tp1Txt,          text_color=cGreen, text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 20, "TP 2 (50%)",    text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 20, tp2Txt,          text_color=cGreen, text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 21, slLabel,         text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 21, slTxt,           text_color=slCol,  text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 22, "Est. R:R",      text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 22, rrTxt,           text_color=cAmber, text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 23, "Margin / Lev",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 23, marginTxt,       text_color=marginCol,   text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 24, "Total Net TP",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 24, totalNetTxt,     text_color=totalNetCol, text_size=size.small, text_halign=text.align_right)
+    table.cell(panel, 0, 25, "Max Risk ($)",  text_color=lblCol, text_size=size.small, text_halign=text.align_left)
+    table.cell(panel, 1, 25, maxRiskTxt,      text_color=maxRiskCol,  text_size=size.small, text_halign=text.align_right)
 
 // Alerts and webhook JSON payloads
 anySignal = longCond or shortCond
@@ -447,12 +475,12 @@ alertcondition(tp1HitEvt,   title="TP 1 HIT (BEP)",            message="🟡 TP 
 // Emit JSON webhook payloads on confirmed bar close or TP1 BEP trigger
 if longCond
     targetMetL = useSizing and minProfitUsd > 0 and estTpNet >= minProfitUsd ? "true" : "false"
-    jsonMsg = '{"version":"3.7","symbol":"' + syminfo.tickerid + '","ticker":"' + syminfo.ticker + '","action":"LONG","score":' + str.tostring(longScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "0.00") + ',"atr_pct":' + str.tostring(atrPct, "0.00") + ',"close":' + str.tostring(close, format.mintick) + ',"entry1":' + str.tostring(entry1, format.mintick) + ',"entry2":' + str.tostring(entry2, format.mintick) + ',"tp1":' + str.tostring(tp1, format.mintick) + ',"tp2":' + str.tostring(tp2, format.mintick) + ',"sl":' + str.tostring(sl, format.mintick) + ',"margin_usd":' + str.tostring(totalMargin, "0.00") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "0.00") + ',"est_sl_loss":' + str.tostring(estSlLoss, "0.00") + ',"target_met":' + targetMetL + '}'
+    jsonMsg = '{"version":"3.8","symbol":"' + syminfo.tickerid + '","ticker":"' + syminfo.ticker + '","action":"LONG","score":' + str.tostring(longScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "0.00") + ',"atr_pct":' + str.tostring(atrPct, "0.00") + ',"close":' + str.tostring(close, format.mintick) + ',"entry1":' + str.tostring(entry1, format.mintick) + ',"entry2":' + str.tostring(entry2, format.mintick) + ',"tp1":' + str.tostring(tp1, format.mintick) + ',"tp2":' + str.tostring(tp2, format.mintick) + ',"sl":' + str.tostring(sl, format.mintick) + ',"margin_usd":' + str.tostring(totalMargin, "0.00") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "0.00") + ',"est_sl_loss":' + str.tostring(estSlLoss, "0.00") + ',"target_met":' + targetMetL + ',"daily_sl_count":' + str.tostring(dailySlCount) + ',"daily_sl_limit":' + str.tostring(maxDailySl) + '}'
     alert(jsonMsg, alert.freq_once_per_bar_close)
 else if shortCond
     targetMetS = useSizing and minProfitUsd > 0 and estTpNet >= minProfitUsd ? "true" : "false"
-    jsonMsg = '{"version":"3.7","symbol":"' + syminfo.tickerid + '","ticker":"' + syminfo.ticker + '","action":"SHORT","score":' + str.tostring(shortScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "0.00") + ',"atr_pct":' + str.tostring(atrPct, "0.00") + ',"close":' + str.tostring(close, format.mintick) + ',"entry1":' + str.tostring(entry1, format.mintick) + ',"entry2":' + str.tostring(entry2, format.mintick) + ',"tp1":' + str.tostring(tp1, format.mintick) + ',"tp2":' + str.tostring(tp2, format.mintick) + ',"sl":' + str.tostring(sl, format.mintick) + ',"margin_usd":' + str.tostring(totalMargin, "0.00") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "0.00") + ',"est_sl_loss":' + str.tostring(estSlLoss, "0.00") + ',"target_met":' + targetMetS + '}'
+    jsonMsg = '{"version":"3.8","symbol":"' + syminfo.tickerid + '","ticker":"' + syminfo.ticker + '","action":"SHORT","score":' + str.tostring(shortScore) + ',"score_max":7,"rvol":' + str.tostring(rvol, "0.00") + ',"atr_pct":' + str.tostring(atrPct, "0.00") + ',"close":' + str.tostring(close, format.mintick) + ',"entry1":' + str.tostring(entry1, format.mintick) + ',"entry2":' + str.tostring(entry2, format.mintick) + ',"tp1":' + str.tostring(tp1, format.mintick) + ',"tp2":' + str.tostring(tp2, format.mintick) + ',"sl":' + str.tostring(sl, format.mintick) + ',"margin_usd":' + str.tostring(totalMargin, "0.00") + ',"leverage":' + str.tostring(leverageVal, "#") + ',"est_tp_net":' + str.tostring(estTpNet, "0.00") + ',"est_sl_loss":' + str.tostring(estSlLoss, "0.00") + ',"target_met":' + targetMetS + ',"daily_sl_count":' + str.tostring(dailySlCount) + ',"daily_sl_limit":' + str.tostring(maxDailySl) + '}'
     alert(jsonMsg, alert.freq_once_per_bar_close)
 else if tp1HitEvt
-    bepMsg = '{"version":"3.7","symbol":"' + syminfo.tickerid + '","ticker":"' + syminfo.ticker + '","action":"TP1_BEP","direction":"' + lastDir + '","bep_sl":' + str.tostring(avgEntry, format.mintick) + '}'
+    bepMsg = '{"version":"3.8","symbol":"' + syminfo.tickerid + '","ticker":"' + syminfo.ticker + '","action":"TP1_BEP","direction":"' + lastDir + '","bep_sl":' + str.tostring(avgEntry, format.mintick) + ',"daily_sl_count":' + str.tostring(dailySlCount) + ',"daily_sl_limit":' + str.tostring(maxDailySl) + '}'
     alert(bepMsg, alert.freq_once_per_bar)

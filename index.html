@@ -677,7 +677,7 @@
   <div class="brand">
     <img src="./icon.svg" alt="Multi-Exchange Signal ULTRA" width="28" height="28" />
     <div class="brand-text">
-      <h1 class="brand-title" id="brandTitle">Bybit Signal ULTRA</h1>
+      <h1 class="brand-title" id="brandTitle">Multi-Exchange Signal ULTRA</h1>
       <div class="brand-sub">
         <span class="dot" id="statusDot" aria-hidden="true"></span>
         <span id="statusText">Menghubungkan Bybit API...</span>
@@ -698,8 +698,8 @@
     </div>
     <div class="tf-pills" id="tfPills" role="group" aria-label="Pilih Timeframe">
       <button type="button" class="tf-btn" data-tf="5m">5m</button>
-      <button type="button" class="tf-btn active" data-tf="15m">15m</button>
-      <button type="button" class="tf-btn" data-tf="30m">30m</button>
+      <button type="button" class="tf-btn" data-tf="15m">15m</button>
+      <button type="button" class="tf-btn active" data-tf="30m">30m</button>
       <button type="button" class="tf-btn" data-tf="1H">1H</button>
       <button type="button" class="tf-btn" data-tf="4H">4H</button>
     </div>
@@ -891,6 +891,11 @@
       </div>
     </div>
 
+    <div id="dailySlBadge" class="panel" style="padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; border-color: var(--border);">
+      <div style="font-size: 11px; font-weight: 700; color: var(--muted);" id="dailySlBadgeTitle">Batas SL Harian (0/2 SL)</div>
+      <div id="dailySlBadgeStatus" class="tag" style="background: var(--long-bg); color: #6ee7b7;">AMAN</div>
+    </div>
+
     <div class="card panel" data-mob="chart">
       <div class="panel-head">
         <div class="panel-title">🧮 Kalkulator Modal & Risiko</div>
@@ -958,7 +963,7 @@
     <div class="panel" data-mob="chart">
       <div class="panel-head">
         <div class="panel-title">Matriks Multi-Timeframe (MTF)</div>
-        <div class="kpi-sub" style="margin:0;">5m • 15m • 1H • 4H</div>
+        <div class="kpi-sub" style="margin:0;">5m • 15m • 30m • 1H • 4H</div>
       </div>
       <div class="conf-grid" id="mtfMatrixGrid"></div>
     </div>
@@ -966,7 +971,7 @@
     <div class="panel" data-mob="chart">
       <div class="panel-head">
         <div class="panel-title">Konfluensi Tren & Momentum</div>
-        <div class="kpi-sub" id="rsiReadout" style="margin:0;">RSI(14): -</div>
+        <div class="kpi-sub" id="rsiReadout" style="margin:0;">RSI(9): -</div>
       </div>
       <div class="conf-grid" id="confGrid"></div>
     </div>
@@ -1312,11 +1317,13 @@ function renderRiskCalculator(a) {
     const tpNetRate = avgTpPct - feeRtPct;
     const requiredNotional = (tpNetRate > 0 && avgTpPct > 0) ? targetProfitUsd / (tpNetRate / 100) : 0;
     posSize = requiredNotional;
-    riskUsd = posSize * slDistPct;
+    riskUsd = (posSize * slDistPct) + (posSize * (feeRtPct / 100));
     effectiveRiskPct = modal > 0 ? (riskUsd / modal) * 100 : 0;
   } else {
     riskUsd = modal * (riskPct / 100);
-    posSize = slDistPct > 0 ? riskUsd / slDistPct : 0;
+    const effectiveSlDist = slDistPct + (feeRtPct / 100);
+    posSize = effectiveSlDist > 0 ? riskUsd / effectiveSlDist : 0;
+    riskUsd = (posSize * slDistPct) + (posSize * (feeRtPct / 100));
     effectiveRiskPct = riskPct;
   }
 
@@ -1556,7 +1563,7 @@ function calcSMA(values, period) {
   return out;
 }
 
-function calcRSI(values, period = 14) {
+function calcRSI(values, period = 9) {
   const out = new Array(values.length).fill(null);
   if (values.length <= period) return out;
   let gains = 0, losses = 0;
@@ -1833,7 +1840,7 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
   const ema21 = calcEMA(closes, 21);
   const ema50 = calcEMA(closes, 50);
   const ema200 = calcEMA(closes, 200);
-  const rsi = calcRSI(closes, 14);
+  const rsi = calcRSI(closes, 9);
   const atr = calcATR(candles, 14);
   const volSma = calcSMA(vols, 20);
   const { diP, diM, adx } = calcDMI_ADX(candles, 14);
@@ -2077,7 +2084,7 @@ function renderMtfAndWinLoss(candles, signals) {
   const lastE200 = ema200Val[ema200Val.length - 1] || lastClose;
   const isBull = lastClose >= lastE200;
 
-  const tfs = ["5m", "15m", "1H", "4H"];
+  const tfs = ["5m", "15m", "30m", "1H", "4H"];
   const mtfGrid = $("mtfMatrixGrid");
   if (mtfGrid) {
     mtfGrid.innerHTML = tfs.map(tf => {
@@ -2114,6 +2121,37 @@ function renderMtfAndWinLoss(candles, signals) {
       <div class="conf-chip bear"><div class="k">SL Hit (Loss)</div><div class="v">${losses}</div></div>
       <div class="conf-chip"><div class="k">Win Rate</div><div class="v">${winRate}%</div></div>
     `;
+  }
+  updateDailySlGuardBadge();
+}
+
+function updateDailySlGuardBadge() {
+  const journal = getSignalJournal();
+  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+  let slCount = 0;
+  journal.forEach(j => {
+    const jDate = new Date(j.ts).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+    if (jDate === todayStr && j.status === "SL HIT") {
+      slCount++;
+    }
+  });
+  const limit = 2;
+  const titleEl = $("dailySlBadgeTitle");
+  const statusEl = $("dailySlBadgeStatus");
+  const badgeEl = $("dailySlBadge");
+  if (titleEl) titleEl.textContent = `Batas SL Harian (${slCount}/${limit} SL)`;
+  if (statusEl && badgeEl) {
+    if (slCount >= limit) {
+      statusEl.textContent = "LOCKED - BATAS SL HARIAN TERCAPAI";
+      statusEl.style.background = "var(--short-bg)";
+      statusEl.style.color = "#f87171";
+      badgeEl.style.borderColor = "var(--short)";
+    } else {
+      statusEl.textContent = "AMAN";
+      statusEl.style.background = "var(--long-bg)";
+      statusEl.style.color = "#6ee7b7";
+      badgeEl.style.borderColor = "var(--border)";
+    }
   }
 }
 
@@ -3269,6 +3307,7 @@ function renderJournalTable() {
   if (!tbody) return;
   const journal = getSignalJournal();
   if (countEl) countEl.textContent = `${journal.length} sinyal tersimpan`;
+  updateDailySlGuardBadge();
   
   tbody.innerHTML = journal.length ? journal.map(j => {
     const dt = new Date(j.ts).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });

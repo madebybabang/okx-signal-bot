@@ -1497,6 +1497,7 @@ def evaluate_signal(
             f"Waktu Candle: {ts_str}</i>"
         )
         signal_meta = {
+            "version": "3.8",
             "inst_id": inst_id,
             "bar": bar,
             "htf_bar": htf_bar,
@@ -1518,6 +1519,8 @@ def evaluate_signal(
             "opened_ts": curr_ts,
             "opened_wib": ts_str,
             "status": "OPEN",
+            "daily_sl_count": daily_sl_count,
+            "daily_sl_limit": args.daily_sl,
         }
         return signal, curr_ts, score, alert_msg, signal_meta
 
@@ -2117,6 +2120,11 @@ def main() -> None:
             daily_sl_count = int(bot_state.get("daily_sl", {}).get("count", 0))
             if daily_sl_count >= args.daily_sl:
                 print(f"[STOP] Batas maksimal SL harian tercapai ({daily_sl_count}/{args.daily_sl}). Bot berhenti scan baru hari ini...")
+                if bot_state.get("daily_sl", {}).get("notified_date") != today_wib:
+                    warn_msg = f"⚠️ <b>PERINGATAN BATAS SL HARIAN TERCAPAI (v3.8)</b>\nBatas SL harian ({daily_sl_count}/{args.daily_sl}) tercapai. Sinyal baru diblokir untuk hari ini."
+                    send_telegram(tg_token, tg_chat_id, warn_msg)
+                    bot_state["daily_sl"]["notified_date"] = today_wib
+                    save_bot_state(args.state_file, bot_state)
                 time.sleep(60)
                 continue
 
