@@ -896,19 +896,29 @@
         <div class="panel-title">🧮 Kalkulator Modal & Risiko</div>
       </div>
       <div style="display: flex; flex-direction: column; gap: 10px;">
-        <!-- 3 Kolom Utama di Bagian Atas -->
-        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+        <!-- Input Kalkulator di Bagian Atas -->
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
           <label class="field">
             <span>Total Modal ($)</span>
             <input id="riskCapitalInput" class="input" type="number" value="5.03" min="0" step="0.1" />
           </label>
           <label class="field">
-            <span>Maks Risiko (%)</span>
-            <input id="maxRiskPctInput" class="input" type="number" value="5" min="0.1" max="100" step="0.1" />
-          </label>
-          <label class="field">
             <span>Leverage (x)</span>
             <input id="levInput" class="input" type="number" value="10" min="1" max="125" step="1" />
+          </label>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+          <label class="field">
+            <span>Mode Kalkulator</span>
+            <select id="calcModeInput" class="input">
+              <option value="risk">Berdasarkan Maks Risiko (%)</option>
+              <option value="profit">Berdasarkan Target Profit ($)</option>
+            </select>
+          </label>
+          <label class="field" id="riskParamField">
+            <span id="riskParamLabel">Maks Risiko (%)</span>
+            <input id="maxRiskPctInput" class="input" type="number" value="5" min="0.1" max="100" step="0.1" />
+            <input id="targetProfitInput" class="input" type="number" value="2.00" min="0.1" step="0.25" style="display:none;" />
           </label>
         </div>
 
@@ -1209,18 +1219,43 @@ function loadRiskSettingsFor(ex = state.exchange) {
   const savedCap = localStorage.getItem(`${cfg.prefix}risk_capital`);
   const savedRisk = localStorage.getItem(`${cfg.prefix}max_risk_pct`);
   const savedLev = localStorage.getItem(`${cfg.prefix}leverage`);
+  const savedMode = localStorage.getItem(`${cfg.prefix}calc_mode`);
+  const savedTp = localStorage.getItem(`${cfg.prefix}target_profit`);
   if ($("riskCapitalInput")) $("riskCapitalInput").value = savedCap !== null ? savedCap : "5.03";
   if ($("maxRiskPctInput")) $("maxRiskPctInput").value = savedRisk !== null ? savedRisk : "5";
   if ($("levInput")) $("levInput").value = savedLev !== null ? savedLev : "10";
+  if ($("calcModeInput")) $("calcModeInput").value = savedMode !== null ? savedMode : "risk";
+  if ($("targetProfitInput")) $("targetProfitInput").value = savedTp !== null ? savedTp : "2.00";
+  updateCalcModeUI();
+}
+
+function updateCalcModeUI() {
+  const mode = $("calcModeInput")?.value || "risk";
+  const riskInput = $("maxRiskPctInput");
+  const tpInput = $("targetProfitInput");
+  const label = $("riskParamLabel");
+  if (mode === "profit") {
+    if (riskInput) riskInput.style.display = "none";
+    if (tpInput) tpInput.style.display = "block";
+    if (label) label.textContent = "Target Profit ($)";
+  } else {
+    if (riskInput) riskInput.style.display = "block";
+    if (tpInput) tpInput.style.display = "none";
+    if (label) label.textContent = "Maks Risiko (%)";
+  }
 }
 
 function renderRiskCalculator(a) {
   const capEl = $("riskCapitalInput");
+  const modeEl = $("calcModeInput");
   const riskEl = $("maxRiskPctInput");
+  const tpEl = $("targetProfitInput");
   const levEl = $("levInput");
-  if (!capEl || !riskEl || !levEl) return;
+  if (!capEl || !levEl) return;
   const modal = Math.max(0, Number(capEl.value) || 0);
-  const riskPct = Math.max(0, Math.min(100, Number(riskEl.value) || 0));
+  const calcMode = modeEl ? modeEl.value : "risk";
+  const riskPct = Math.max(0, Math.min(100, Number(riskEl?.value) || 0));
+  const targetProfitUsd = Math.max(0, Number(tpEl?.value) || 0);
   const lev = Math.max(1, Number(levEl.value) || 10);
 
   const posEl = $("riskPosSize");
@@ -1243,14 +1278,14 @@ function renderRiskCalculator(a) {
   }
   const isBep = a.trade && a.trade.status === "TP 1 -> BEP";
   const slDistPct = Math.abs(a.avgE - a.sl) / a.avgE;
-  if (modal <= 0 || riskPct <= 0) {
+  if (modal <= 0 || (calcMode === "risk" && riskPct <= 0) || (calcMode === "profit" && targetProfitUsd <= 0)) {
     if (posEl) posEl.textContent = "$0.00";
     if (e1El) e1El.textContent = "$0.00";
     if (e2El) e2El.textContent = "$0.00";
     if (marginEl) marginEl.textContent = "$0.00";
     if (lossEl) lossEl.textContent = "$0.00";
     if (profitEl) profitEl.textContent = "$0.00";
-    if (noteEl) noteEl.textContent = "Masukkan Total Modal ($) dan Maks Risiko (%) lebih dari 0.";
+    if (noteEl) noteEl.textContent = calcMode === "profit" ? "Masukkan Total Modal ($) dan Target Profit ($) lebih dari 0." : "Masukkan Total Modal ($) dan Maks Risiko (%) lebih dari 0.";
     return;
   }
   if (isBep || slDistPct <= 0.00001) {
@@ -1263,29 +1298,69 @@ function renderRiskCalculator(a) {
     if (noteEl) noteEl.textContent = "Stop Loss berada di BEP. Risiko $0.00.";
     return;
   }
-  const riskUsd = modal * (riskPct / 100);
-  const posSize = riskUsd / slDistPct;
-  const half = posSize / 2;
-  const marginUsed = posSize / lev;
 
   const tp1DistPct = Math.abs(a.tp1 - a.avgE) / a.avgE;
   const tp2DistPct = Math.abs(a.tp2 - a.avgE) / a.avgE;
-  const profitTp1 = posSize * tp1DistPct;
-  const profitTp2 = posSize * tp2DistPct;
+  const avgTpPct = ((tp1DistPct + tp2DistPct) / 2) * 100;
+  const feeRtPct = 0.11; // 0.11% round-trip fee
+
+  let posSize = 0;
+  let riskUsd = 0;
+  let effectiveRiskPct = 0;
+
+  if (calcMode === "profit") {
+    const tpNetRate = avgTpPct - feeRtPct;
+    const requiredNotional = (tpNetRate > 0 && avgTpPct > 0) ? targetProfitUsd / (tpNetRate / 100) : 0;
+    posSize = requiredNotional;
+    riskUsd = posSize * slDistPct;
+    effectiveRiskPct = modal > 0 ? (riskUsd / modal) * 100 : 0;
+  } else {
+    riskUsd = modal * (riskPct / 100);
+    posSize = slDistPct > 0 ? riskUsd / slDistPct : 0;
+    effectiveRiskPct = riskPct;
+  }
+
+  const half = posSize / 2;
+  const marginUsed = posSize / lev;
+
+  let profitTp1, profitTp2;
+  if (calcMode === "profit") {
+    const totalDist = tp1DistPct + tp2DistPct;
+    const netProfitTarget = targetProfitUsd;
+    profitTp1 = totalDist > 0 ? netProfitTarget * (tp1DistPct / totalDist) : netProfitTarget / 2;
+    profitTp2 = totalDist > 0 ? netProfitTarget * (tp2DistPct / totalDist) : netProfitTarget / 2;
+  } else {
+    profitTp1 = posSize * tp1DistPct;
+    profitTp2 = posSize * tp2DistPct;
+  }
 
   if (posEl) posEl.textContent = `$${posSize.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   if (e1El) e1El.textContent = `$${half.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   if (e2El) e2El.textContent = `$${half.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   
   let marginText = `$${marginUsed.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${lev}x)`;
+  if (marginEl) marginEl.style.color = "";
   if (marginUsed > modal) {
     marginText += ` ⚠️ (Melebihi Modal)`;
+    if (marginEl) marginEl.style.color = "var(--short)";
   }
   if (marginEl) marginEl.textContent = marginText;
 
-  if (lossEl) lossEl.textContent = `-$${riskUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (-${riskPct.toFixed(2)}%)`;
+  let lossText = `-$${riskUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (-${effectiveRiskPct.toFixed(2)}%)`;
+  if (calcMode === "profit") {
+    lossText += ` (TP $${targetProfitUsd.toFixed(2)})`;
+  }
+  if (lossEl) lossEl.style.color = "";
+  if (effectiveRiskPct > 15 || marginUsed > modal) {
+    if (lossEl) lossEl.style.color = "var(--short)";
+    if (effectiveRiskPct > 15) {
+      lossText += ` ⚠️ (Risiko >15%)`;
+    }
+  }
+  if (lossEl) lossEl.textContent = lossText;
+
   if (profitEl) profitEl.textContent = `+$${profitTp1.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / +$${profitTp2.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  if (noteEl) noteEl.textContent = `Jarak Entry ke SL: ${(slDistPct * 100).toFixed(2)}% | Siap salin ke Bybit/OKX/Binance`;
+  if (noteEl) noteEl.textContent = `Jarak Entry ke SL: ${(slDistPct * 100).toFixed(2)}% | Mode: ${calcMode === "profit" ? "Target Profit ($)" : "Maks Risiko (%)"}`;
 }
 
 function triggerSignalAlert(pair, tf, dir, score, price, ts, reasonText = "") {
@@ -2899,7 +2974,7 @@ $("refreshBtn").addEventListener("click", () => {
 });
 $("pairInput").addEventListener("change", updateChart);
 loadRiskSettingsFor(state.exchange);
-["riskCapitalInput", "maxRiskPctInput", "levInput"].forEach(id => $(id)?.addEventListener("change", updateChart));
+["riskCapitalInput", "maxRiskPctInput", "targetProfitInput", "calcModeInput", "levInput"].forEach(id => $(id)?.addEventListener("change", updateChart));
 
 $("riskCapitalInput")?.addEventListener("input", (e) => {
   localStorage.setItem(exKey("risk_capital"), e.target.value);
@@ -2907,6 +2982,15 @@ $("riskCapitalInput")?.addEventListener("input", (e) => {
 });
 $("maxRiskPctInput")?.addEventListener("input", (e) => {
   localStorage.setItem(exKey("max_risk_pct"), e.target.value);
+  renderRiskCalculator(state.lastAnalysis);
+});
+$("targetProfitInput")?.addEventListener("input", (e) => {
+  localStorage.setItem(exKey("target_profit"), e.target.value);
+  renderRiskCalculator(state.lastAnalysis);
+});
+$("calcModeInput")?.addEventListener("change", (e) => {
+  localStorage.setItem(exKey("calc_mode"), e.target.value);
+  updateCalcModeUI();
   renderRiskCalculator(state.lastAnalysis);
 });
 $("levInput")?.addEventListener("input", (e) => {
