@@ -66,25 +66,4 @@ impl ExchangeClient for OkxExchange {
 
         Ok(candles)
     }
-
-    async fn fetch_ticker_price(&self, symbol: &str) -> anyhow::Result<f64> {
-        let url = format!(
-            "https://www.okx.com/api/v5/market/ticker?instId={}",
-            symbol
-        );
-        let resp = self.client.get(&url).send().await?.json::<Value>().await?;
-
-        if resp["code"].as_str() != Some("0") {
-            anyhow::bail!("OKX API error: {}", resp["msg"].as_str().unwrap_or("unknown"));
-        }
-
-        let data = resp["data"].as_array().ok_or_else(|| anyhow::anyhow!("Invalid ticker response data"))?;
-        if let Some(item) = data.first() {
-            let last_str = item["last"].as_str().ok_or_else(|| anyhow::anyhow!("Missing last price"))?;
-            let price = last_str.parse::<f64>()?;
-            return Ok(price);
-        }
-
-        anyhow::bail!("No ticker data found for symbol: {}", symbol)
-    }
 }

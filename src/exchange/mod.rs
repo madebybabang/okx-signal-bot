@@ -9,7 +9,6 @@ use crate::models::{Exchange, Candle};
 pub trait ExchangeClient: Send + Sync {
     fn exchange(&self) -> Exchange;
     async fn fetch_candles(&self, symbol: &str, timeframe: &str, limit: usize) -> anyhow::Result<Vec<Candle>>;
-    async fn fetch_ticker_price(&self, symbol: &str) -> anyhow::Result<f64>;
 }
 
 pub use okx::OkxExchange;

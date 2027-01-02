@@ -105,25 +105,4 @@ impl ExchangeClient for BybitExchange {
 
         Ok(candles)
     }
-
-    async fn fetch_ticker_price(&self, symbol: &str) -> anyhow::Result<f64> {
-        let url = format!(
-            "https://api.bybit.com/v5/market/tickers?category=linear&symbol={}",
-            symbol
-        );
-        let resp = self.client.get(&url).send().await?.json::<Value>().await?;
-
-        if resp["retCode"].as_i64() != Some(0) {
-            anyhow::bail!("Bybit API error: {}", resp["retMsg"].as_str().unwrap_or("unknown"));
-        }
-
-        let list = resp["result"]["list"].as_array().ok_or_else(|| anyhow::anyhow!("Invalid ticker response list"))?;
-        if let Some(item) = list.first() {
-            let last_str = item["lastPrice"].as_str().ok_or_else(|| anyhow::anyhow!("Missing lastPrice"))?;
-            let price = last_str.parse::<f64>()?;
-            return Ok(price);
-        }
-
-        anyhow::bail!("No ticker data found for symbol: {}", symbol)
-    }
 }

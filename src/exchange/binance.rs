@@ -78,29 +78,4 @@ impl ExchangeClient for BinanceExchange {
 
         Ok(candles)
     }
-
-    async fn fetch_ticker_price(&self, symbol: &str) -> anyhow::Result<f64> {
-        let base_url = match self.exchange {
-            Exchange::BinanceSpot => "https://api.binance.com/api/v3",
-            _ => "https://fapi.binance.com/fapi/v1",
-        };
-
-        let url = format!(
-            "{}/ticker/price?symbol={}",
-            base_url, symbol
-        );
-
-        let resp = self.client.get(&url).send().await?.json::<Value>().await?;
-
-        if let Some(price_str) = resp["price"].as_str() {
-            let price = price_str.parse::<f64>()?;
-            return Ok(price);
-        }
-
-        if let Some(msg) = resp["msg"].as_str() {
-            anyhow::bail!("Binance API error: {}", msg);
-        }
-
-        anyhow::bail!("No ticker price found for symbol: {}", symbol)
-    }
 }

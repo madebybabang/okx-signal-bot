@@ -237,7 +237,6 @@ pub fn calc_vwap(candles: &[Candle]) -> f64 {
 
 /// Calculates Relative Volume (RVOL).
 pub fn calc_rvol(volumes: &[f64], sma_period: usize) -> Vec<Option<f64>> {
-    let sma = calc_ema(volumes, sma_period); // Or SMA, but bot.py uses vol_sma via calc_ema/calc_sma. Let's use SMA or EMA. Wait, bot.py uses calc_sma(volumes, 20). Let's implement simple SMA for volume SMA.
     let mut out = vec![None; volumes.len()];
     if volumes.len() < sma_period || sma_period == 0 {
         return out;

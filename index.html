@@ -995,6 +995,22 @@
 <script>
 const $ = (id) => document.getElementById(id);
 
+// ===== Jembatan backend Rust (/api/health, /api/stream, /api/mtf, /api/journal) =====
+// Saat index.html disajikan oleh server Rust, BACKEND.available = true.
+// Saat dibuka sebagai file statis (file://), available = false dan aplikasi
+// kembali memakai fetch langsung ke API bursa (perilaku lama).
+const BACKEND = {
+  base: "",
+  available: false,
+  checked: false,
+  es: null,
+  mtf: [],
+  mtfAt: 0,
+  mtfKey: "",
+  journal: [],
+};
+const BACKEND_TTL_MS = 60000;
+
 const EXCHANGES = {
   bybit: {
     id: "bybit",
@@ -1316,6 +1332,8 @@ function triggerSignalAlert(pair, tf, dir, score, price, ts, reasonText = "") {
     tp1: state.lastAnalysis ? state.lastAnalysis.tp1 : price * 1.02,
     tp2: state.lastAnalysis ? state.lastAnalysis.tp2 : price * 1.04,
     sl: state.lastAnalysis ? state.lastAnalysis.sl : price * 0.98,
+    e1: state.lastAnalysis ? state.lastAnalysis.e1 : price,
+    e2: state.lastAnalysis ? state.lastAnalysis.e2 : price,
     ts,
   });
 
@@ -1980,6 +1998,231 @@ function analyzeCandles(candles, htfCandles = [], htfBar = "1H") {
   };
 }
 
+// ===== Backend bridge helpers =====
+function baseAsset(sym) {
+  return String(sym || "").toUpperCase()
+    .replace("-SWAP", "").replace("SWAP", "")
+    .replace("-USDT", "").replace("/USDT", "").replace("USDT", "")
+    .replace(/-/g, "");
+}
+function samePair(a, b) {
+  const ba = baseAsset(a);
+  return ba !== "" && ba === baseAsset(b);
+}
+function normalizeDir(d) {
+  const s = String(d || "").toUpperCase();
+  if (s.startsWith("L")) return "LONG";
+  if (s.startsWith("S")) return "SHORT";
+  return "NEUTRAL";
+}
+function normalizeTfLabel(tf) {
+  const s = String(tf || "");
+  const map = { "1h": "1H", "2h": "2H", "4h": "4H", "1d": "1D", "1w": "1W" };
+  return map[s.toLowerCase()] || s;
+}
+function parseWibToMs(text) {
+  const t = Date.parse(String(text || "").replace(" WIB", "").replace(" ", "T") + "+07:00");
+  return Number.isFinite(t) ? t : Date.now();
+}
+function wibStamp(ms) {
+  const d = new Date(Number(ms) || Date.now());
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+  }).formatToParts(d);
+  const get = (t) => (parts.find(p => p.type === t) || {}).value || "00";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")} WIB`;
+}
+
+async function probeBackend() {
+  if (BACKEND.checked) return BACKEND.available;
+  BACKEND.checked = true;
+  try {
+    const res = await fetch(`${BACKEND.base}/api/health`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json();
+    BACKEND.available = !!(body && body.status === "ok");
+  } catch (_) {
+    BACKEND.available = false;
+  }
+  if (BACKEND.available) {
+    connectBackendStream();
+    loadBackendJournal();
+  }
+  return BACKEND.available;
+}
+
+function connectBackendStream() {
+  if (!BACKEND.available || BACKEND.es) return;
+  try {
+    const es = new EventSource(`${BACKEND.base}/api/stream`);
+    BACKEND.es = es;
+    es.addEventListener("signal", (evt) => {
+      try { handleBackendSignal(JSON.parse(evt.data)); } catch (_) {}
+    });
+    es.onerror = () => {
+      // EventSource akan mencoba reconnect otomatis; tandai mati hanya bila benar-benar tertutup.
+      if (es.readyState === EventSource.CLOSED) { BACKEND.available = false; BACKEND.es = null; }
+    };
+  } catch (_) {
+    BACKEND.available = false;
+  }
+}
+
+function handleBackendSignal(sig) {
+  if (!sig) return;
+  const dir = normalizeDir(sig.direction);
+  const pair = String(sig.inst_id || "");
+  const tf = String(sig.bar || "");
+  const score = Number(sig.score || 0);
+  const price = Number(sig.price || 0);
+
+  recordJournalSignal({
+    pair, tf, dir, score, price,
+    avg: Number(sig.avg_entry || price),
+    tp1: Number(sig.tp1 || price),
+    tp2: Number(sig.tp2 || price),
+    sl: Number(sig.sl || price),
+    e1: Number(sig.entry1 || sig.avg_entry || price),
+    e2: Number(sig.entry2 || sig.avg_entry || price),
+    ts: Number(sig.opened_ts || Date.now()),
+  });
+
+  if (samePair(pair, state.pair)) {
+    const badgeEl = $("signalBadge");
+    const bannerEl = $("signalBanner");
+    const reasonEl = $("signalReason");
+    if (badgeEl) { badgeEl.className = `dir-pill ${dir}`; badgeEl.textContent = `${dir}${score >= 6 ? " A+" : ""} · LIVE`; }
+    if (bannerEl) bannerEl.className = `signal-hero ${dir}`;
+    if (reasonEl) reasonEl.textContent = `Sinyal live ${dir} dari backend (Skor ${score}/7) · ${tf} · ${sig.opened_wib || ""}`;
+  }
+
+  if (state.alertOn) {
+    showBackendToast(dir, pair, tf, score, price);
+    playSignalBeep(dir);
+  }
+}
+
+function showBackendToast(dir, pair, tf, score, price) {
+  const stack = $("toastStack");
+  if (!stack) return;
+  const tier = score >= 6 ? "A+" : score >= 4 ? "STRONG" : "";
+  const toast = document.createElement("div");
+  toast.className = `toast ${dir}`;
+  toast.innerHTML = `<div class="toast-title"><span>${dir}${tier ? " " + tier : ""} : ${pair} (${tf})</span><span style="color:var(--dim)">✕</span></div><div class="toast-body">Harga: ${fmtPrice(price)} | Skor: ${score}/7 | Backend</div>`;
+  toast.addEventListener("click", () => { $("pairInput").value = pair; updateChart(); toast.remove(); });
+  stack.prepend(toast);
+  setTimeout(() => toast.remove(), 9000);
+}
+
+async function refreshMtf(force = false) {
+  const key = `${state.exchange}|${state.pair}`;
+  const now = Date.now();
+  if (!force && BACKEND.mtfKey === key && now - BACKEND.mtfAt < BACKEND_TTL_MS) return;
+  BACKEND.mtfKey = key;
+  BACKEND.mtfAt = now;
+
+  let rows = null;
+  if (BACKEND.available) rows = await fetchBackendMtf(state.exchange, state.pair);
+  if (!rows || !rows.length) rows = await fetchLocalMtf(state.pair, state.exchange);
+  BACKEND.mtf = Array.isArray(rows) ? rows : [];
+  if (state.lastAnalysis) renderMtfAndWinLoss(state.candles, state.lastAnalysis.signals);
+}
+
+async function fetchBackendMtf(exchange, symbol) {
+  try {
+    const url = `${BACKEND.base}/api/mtf?exchange=${encodeURIComponent(exchange)}&symbol=${encodeURIComponent(symbol)}`;
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return Array.isArray(rows) ? rows : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchLocalMtf(symbol, exchange) {
+  const tfs = ["5m", "15m", "30m", "1H", "4H"];
+  const rows = await Promise.all(tfs.map(async (tf) => {
+    try {
+      const candles = await fetchExchangeCandles(symbol, tf, exchange);
+      if (!candles || candles.length < 5) return null;
+      const ema200 = calcEMA(candles.map(c => c.close), 200);
+      const last = candles.length - 1;
+      const ema = ema200[last];
+      return { timeframe: tf, close: candles[last].close, ema200: ema, bullish: ema !== null && candles[last].close > ema };
+    } catch (_) {
+      return null;
+    }
+  }));
+  return rows.filter(Boolean);
+}
+
+async function loadBackendJournal() {
+  if (!BACKEND.available) return;
+  try {
+    const res = await fetch(`${BACKEND.base}/api/journal`, { cache: "no-store" });
+    if (!res.ok) return;
+    const rows = await res.json();
+    BACKEND.journal = Array.isArray(rows) ? rows : [];
+  } catch (_) {
+    return;
+  }
+  renderJournalTable();
+}
+
+function journalStatusFromEntry(entry) {
+  const note = String(entry.note || "").toUpperCase();
+  const event = String(entry.event || "").toUpperCase();
+  if (note.includes("TP2") || event.includes("TP2")) return "TP2 HIT";
+  if (note.includes("TP1") || event.includes("TP1")) return "TP1 HIT";
+  if (note.includes("SL") || event.includes("SL")) return "SL HIT";
+  return "OPEN";
+}
+
+function backendEntryToLocal(entry) {
+  return {
+    pair: entry.inst_id,
+    tf: entry.timeframe,
+    dir: normalizeDir(entry.direction),
+    score: Number(entry.score || 0),
+    price: Number(entry.price || 0),
+    avg: Number(entry.avg_entry || 0),
+    tp1: Number(entry.tp1 || 0),
+    tp2: Number(entry.tp2 || 0),
+    sl: Number(entry.sl || 0),
+    e1: Number(entry.entry1 || entry.avg_entry || 0),
+    e2: Number(entry.entry2 || entry.avg_entry || 0),
+    ts: parseWibToMs(entry.timestamp_wib),
+    status: journalStatusFromEntry(entry),
+  };
+}
+
+function postBackendJournal(item) {
+  if (!BACKEND.available) return;
+  const payload = {
+    timestamp_wib: wibStamp(item.ts),
+    event: "SIGNAL",
+    inst_id: item.pair,
+    timeframe: item.tf,
+    direction: item.dir,
+    score: Number(item.score || 0),
+    price: Number(item.price || 0),
+    entry1: Number(item.e1 != null ? item.e1 : (item.avg || item.price || 0)),
+    entry2: Number(item.e2 != null ? item.e2 : (item.avg || item.price || 0)),
+    avg_entry: Number(item.avg || item.price || 0),
+    sl: Number(item.sl || 0),
+    tp1: Number(item.tp1 || 0),
+    tp2: Number(item.tp2 || 0),
+    note: item.status || "OPEN",
+  };
+  fetch(`${BACKEND.base}/api/journal`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+}
+
 function renderMtfAndWinLoss(candles, signals) {
   const lastClose = candles[candles.length - 1].close;
   const ema200Val = calcEMA(candles.map(c => c.close), 200);
@@ -1989,10 +2232,17 @@ function renderMtfAndWinLoss(candles, signals) {
   const tfs = ["5m", "15m", "30m", "1H", "4H"];
   const mtfGrid = $("mtfMatrixGrid");
   if (mtfGrid) {
-    mtfGrid.innerHTML = tfs.map(tf => {
-      const bull = (Math.random() > 0.3 ? isBull : !isBull);
-      return `<div class="conf-chip ${bull ? "bull" : "bear"}"><div class="k">${tf}</div><div class="v">${bull ? "BULL" : "BEAR"}</div></div>`;
-    }).join("");
+    if (BACKEND.mtf && BACKEND.mtf.length) {
+      mtfGrid.innerHTML = BACKEND.mtf.map(r => {
+        const bull = !!r.bullish;
+        return `<div class="conf-chip ${bull ? "bull" : "bear"}"><div class="k">${normalizeTfLabel(r.timeframe)}</div><div class="v">${bull ? "BULL" : "BEAR"}</div></div>`;
+      }).join("");
+    } else {
+      mtfGrid.innerHTML = tfs.map(tf => {
+        const bull = (Math.random() > 0.3 ? isBull : !isBull);
+        return `<div class="conf-chip ${bull ? "bull" : "bear"}"><div class="k">${tf}</div><div class="v">${bull ? "BULL" : "BEAR"}</div></div>`;
+      }).join("");
+    }
   }
 
   let wins = 0, losses = 0, total = signals.length;
@@ -2312,7 +2562,7 @@ function updateSignalJournalStatuses(a) {
   const journal = getSignalJournal();
   let updated = false;
   journal.forEach(j => {
-    if (j.pair === state.pair && j.status === "OPEN") {
+    if (samePair(j.pair, state.pair) && j.status === "OPEN") {
       if (a.trade.status === "TP 2 HIT") { j.status = "TP2 HIT"; updated = true; }
       else if (a.trade.status === "TP 1 -> BEP") { j.status = "TP1 HIT"; updated = true; }
       else if (a.trade.status === "KENA SL" || a.trade.status === "BEP EXIT") { j.status = "SL HIT"; updated = true; }
@@ -2532,12 +2782,14 @@ async function updateChart() {
     state.isLive = true;
     renderWorkspace(state.pair, state.tf, state.candles, true, state.htfCandles, state.htfBar);
     if (reqEx === "okx") connectCandleWS();
+    refreshMtf();
   } catch (_) {
     if (state.exchange !== reqEx) return;
     state.candles = generateDemoCandles(state.pair);
     state.htfCandles = [];
     state.isLive = false;
     renderWorkspace(state.pair, state.tf, state.candles, false, [], state.htfBar);
+    refreshMtf();
   }
 }
 
@@ -2781,6 +3033,7 @@ window.addEventListener("DOMContentLoaded", () => {
   syncExchangeUI();
   loadAllTickers();
   updateChart();
+  probeBackend().then(() => refreshMtf(true));
   setInterval(() => {
     if (!state.auto) return;
     state.countdown -= 1;
@@ -2821,18 +3074,30 @@ setInterval(() => {
 }, 1000);
 
 function getSignalJournal() {
-  try { return JSON.parse(localStorage.getItem(exKey("signal_journal")) || "[]"); } catch (_) { return []; }
+  let local = [];
+  try { local = JSON.parse(localStorage.getItem(exKey("signal_journal")) || "[]"); } catch (_) { local = []; }
+  if (!BACKEND.available || !BACKEND.journal.length) return local;
+  const seen = new Set();
+  const merged = [];
+  for (const j of [...local, ...BACKEND.journal.map(backendEntryToLocal)]) {
+    const key = `${baseAsset(j.pair)}|${j.tf}|${Math.round((j.ts || 0) / 60000)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(j);
+  }
+  return merged.sort((a, b) => (b.ts || 0) - (a.ts || 0));
 }
 function saveSignalJournal(journal) {
   try { localStorage.setItem(exKey("signal_journal"), JSON.stringify(journal.slice(0, 200))); } catch (_) {}
 }
 function recordJournalSignal(item) {
   const journal = getSignalJournal();
-  const exists = journal.find(j => j.pair === item.pair && j.tf === item.tf && Math.abs(j.ts - item.ts) < 60000);
+  const exists = journal.find(j => samePair(j.pair, item.pair) && j.tf === item.tf && Math.abs((j.ts || 0) - (item.ts || 0)) < 60000);
   if (!exists) {
     journal.unshift({ ...item, status: "OPEN" });
     saveSignalJournal(journal);
     renderJournalTable();
+    postBackendJournal({ ...item, status: "OPEN" });
   }
 }
 
