@@ -31,12 +31,36 @@
       --wait: #EAB308;
       --wait-bg: rgba(234, 179, 8, 0.12);
       --accent: #7C3AED;
+      --track-bg: rgba(255, 255, 255, 0.05);
+      --dot-off: rgba(255, 255, 255, 0.1);
       --radius: 8px;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --safe-left: env(safe-area-inset-left, 0px);
       --safe-right: env(safe-area-inset-right, 0px);
     }
+
+    [data-theme="light"] {
+      --bg: #F4F4F5;
+      --bg-elev: #FFFFFF;
+      --card: #FFFFFF;
+      --card-2: #F4F4F5;
+      --border: 1px solid rgba(9, 9, 11, 0.10);
+      --border-hi: rgba(9, 9, 11, 0.22);
+      --text: #09090B;
+      --muted: #52525B;
+      --dim: #71717A;
+      --long: #16A34A;
+      --long-bg: rgba(22, 163, 74, 0.10);
+      --short: #DC2626;
+      --short-bg: rgba(220, 38, 38, 0.10);
+      --wait: #CA8A04;
+      --wait-bg: rgba(202, 138, 4, 0.12);
+      --accent: #7C3AED;
+      --track-bg: rgba(9, 9, 11, 0.06);
+      --dot-off: rgba(9, 9, 11, 0.12);
+    }
+    [data-theme="light"] button.btn.install { color: #FFFFFF; }
 
     * {
       box-sizing: border-box;
@@ -74,7 +98,7 @@
       align-items: center;
       gap: 12px;
       padding: 6px calc(16px + var(--safe-right)) 6px calc(14px + var(--safe-left));
-      background: #0A0A0C;
+      background: var(--bg);
       border-bottom: var(--border);
       position: sticky;
       top: 0;
@@ -251,7 +275,7 @@
       flex-direction: column;
       gap: 3px;
     }
-    .coin-vol-track { height: 2px; width: 100%; background: rgba(255, 255, 255, 0.05); border-radius: 999px; overflow: hidden; margin-top: 3px; grid-column: 1 / -1; }
+    .coin-vol-track { height: 2px; width: 100%; background: var(--track-bg); border-radius: 999px; overflow: hidden; margin-top: 3px; grid-column: 1 / -1; }
     .coin-vol-fill { height: 100%; border-radius: 999px; background: var(--muted); }
     .coin-item {
       width: 100%;
@@ -359,7 +383,7 @@
     .signal-hero.WAIT { border-color: var(--border); }
     .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .score-dots { display: inline-flex; gap: 3px; align-items: center; flex-wrap: wrap; }
-    .score-dot { width: 6px; height: 6px; border-radius: 2px; background: rgba(255,255,255,0.1); }
+    .score-dot { width: 6px; height: 6px; border-radius: 2px; background: var(--dot-off); }
     .score-dot.on { background: var(--accent); }
     .hero-reason { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
     .hero-price { font-size: 20px; font-weight: 800; }
@@ -614,6 +638,22 @@
         <path id="soundWave2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
         <line id="soundMuteLine" x1="23" y1="9" x2="17" y2="15" class="hidden"></line>
         <line id="soundMuteLine2" x1="17" y1="9" x2="23" y2="15" class="hidden"></line>
+      </svg>
+    </button>
+    <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Ganti ke Light Mode" aria-pressed="false" title="Ganti Tema (Dark / Light)">
+      <svg id="themeIconSun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="hidden">
+        <circle cx="12" cy="12" r="5"></circle>
+        <line x1="12" y1="1" x2="12" y2="3"></line>
+        <line x1="12" y1="21" x2="12" y2="23"></line>
+        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+        <line x1="1" y1="12" x2="3" y2="12"></line>
+        <line x1="21" y1="12" x2="23" y2="12"></line>
+        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+      </svg>
+      <svg id="themeIconMoon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
       </svg>
     </button>
     <button type="button" id="helpBtn" class="btn icon-btn" aria-label="Bantuan & Panduan" title="Bantuan & Panduan">?</button>
@@ -2087,18 +2127,47 @@ function formatWibTick(time, tickMarkType) {
   return d.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
+function getChartThemeColors() {
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+  return {
+    bg: isLight ? "#FFFFFF" : "#111115",
+    text: isLight ? "#52525B" : "#8E8E98",
+    grid: isLight ? "rgba(9,9,11,0.06)" : "rgba(255,255,255,0.04)",
+    border: isLight ? "rgba(9,9,11,0.10)" : "rgba(255,255,255,0.08)",
+    up: isLight ? "#16A34A" : "#22C55E",
+    down: isLight ? "#DC2626" : "#EF4444",
+  };
+}
+
+function applyChartTheme() {
+  if (!tv.chart || !tv.rsiChart) return;
+  const c = getChartThemeColors();
+  const opts = {
+    layout: { background: { type: "solid", color: c.bg }, textColor: c.text },
+    grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
+    rightPriceScale: { borderColor: c.border },
+    timeScale: { borderColor: c.border },
+  };
+  tv.chart.applyOptions(opts);
+  tv.rsiChart.applyOptions(opts);
+  if (tv.candleSeries) {
+    tv.candleSeries.applyOptions({ upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down });
+  }
+}
+
 function ensureTVCharts() {
   if (tv.chart || typeof LightweightCharts === "undefined") return Boolean(tv.chart);
   const priceEl = $("tvPriceChart"), rsiEl = $("tvRsiChart");
+  const c = getChartThemeColors();
   const commonLayout = {
-    background: { type: "solid", color: "#111115" },
-    textColor: "#8E8E98",
+    background: { type: "solid", color: c.bg },
+    textColor: c.text,
     fontFamily: "Inter, system-ui, sans-serif",
     fontSize: 11,
   };
   const commonGrid = {
-    vertLines: { color: "rgba(255,255,255,0.04)" },
-    horzLines: { color: "rgba(255,255,255,0.04)" },
+    vertLines: { color: c.grid },
+    horzLines: { color: c.grid },
   };
   const commonLocalization = { locale: "id-ID", timeFormatter: formatWibCrosshair };
 
@@ -2106,11 +2175,11 @@ function ensureTVCharts() {
     width: priceEl.clientWidth || 320, height: priceEl.clientHeight || 280,
     layout: commonLayout, grid: commonGrid, localization: commonLocalization,
     crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-    rightPriceScale: { borderColor: "rgba(255,255,255,0.08)", scaleMargins: { top: 0.1, bottom: 0.1 } },
-    timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true, secondsVisible: false, rightOffset: 6, tickMarkFormatter: formatWibTick },
+    rightPriceScale: { borderColor: c.border, scaleMargins: { top: 0.1, bottom: 0.1 } },
+    timeScale: { borderColor: c.border, timeVisible: true, secondsVisible: false, rightOffset: 6, tickMarkFormatter: formatWibTick },
   });
 
-  tv.candleSeries = tv.chart.addCandlestickSeries({ upColor: "#22C55E", downColor: "#EF4444", wickUpColor: "#22C55E", wickDownColor: "#EF4444", borderVisible: false });
+  tv.candleSeries = tv.chart.addCandlestickSeries({ upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down, borderVisible: false });
   tv.ema9Series = tv.chart.addLineSeries({ color: "#22d3ee", lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
   tv.ema21Series = tv.chart.addLineSeries({ color: "#f59e0b", lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
   tv.ema50Series = tv.chart.addLineSeries({ color: "#a78bfa", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
@@ -2592,6 +2661,36 @@ $("soundBtn")?.addEventListener("click", () => {
   localStorage.setItem("okx_sound_on", String(state.soundOn));
   updateSoundUI();
 });
+
+function applyTheme(theme) {
+  const isLight = theme === "light";
+  if (isLight) {
+    document.documentElement.setAttribute("data-theme", "light");
+  } else {
+    document.documentElement.removeAttribute("data-theme");
+  }
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", isLight ? "#F4F4F5" : "#0A0A0C");
+  const btn = $("themeBtn");
+  const sun = $("themeIconSun");
+  const moon = $("themeIconMoon");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(isLight));
+    btn.setAttribute("aria-label", isLight ? "Ganti ke Dark Mode" : "Ganti ke Light Mode");
+  }
+  if (sun) sun.classList.toggle("hidden", !isLight);
+  if (moon) moon.classList.toggle("hidden", isLight);
+  applyChartTheme();
+}
+
+function toggleTheme() {
+  const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+  localStorage.setItem("okx_theme", next);
+  applyTheme(next);
+}
+
+applyTheme(localStorage.getItem("okx_theme") || "dark");
+$("themeBtn")?.addEventListener("click", toggleTheme);
 
 function updateAutoLabel() {
   $("autoBtn").textContent = state.auto ? `Otomatis: AKTIF (${state.countdown}s)` : "Otomatis: MATI";
