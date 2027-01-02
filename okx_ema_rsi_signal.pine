@@ -165,6 +165,25 @@ confirmOk     = not onlyConfirmed or barstate.isconfirmed
 longProfitOk  = not requireMinProfit or not useSizing or minProfitUsd <= 0 or candLongNet >= minProfitUsd
 shortProfitOk = not requireMinProfit or not useSizing or minProfitUsd <= 0 or candShortNet >= minProfitUsd
 
+// Dynamic entry, TP, SL, and auto-BEP tracker
+var float entry1     = na
+var float entry2     = na
+var float avgEntry   = na
+var float tp1        = na
+var float tp2        = na
+var float sl         = na
+var float slActive   = na
+var float rrEst      = na
+var float slPctVal   = na
+var float estTpNet   = na
+var float estSlLoss  = na
+var string lastDir   = "WAIT"
+var string status    = "MENUNGGU"
+var int lastScore    = 0
+var bool tp1HitEvt   = false
+
+tp1HitEvt := false
+
 isTradeOpenPre = status == "AKTIF" or status == "TP 1 -> BEP"
 tradeLock      = lockWhileOpen and isTradeOpenPre
 
@@ -191,25 +210,7 @@ plotshape(aplusShort,  title="A+ SHORT",     style=shape.labeldown, location=loc
 plotshape(strongShort, title="STRONG SHORT", style=shape.labeldown, location=location.abovebar, color=color.new(#ea3943, 15), textcolor=color.white, text="SHORT ★",   size=size.small)
 plotshape(normalShort, title="SHORT",        style=shape.labeldown, location=location.abovebar, color=color.new(#ea3943, 40), textcolor=color.white, text="SHORT",     size=size.tiny)
 
-// Dynamic entry, TP, SL, and auto-BEP tracker
-var float entry1     = na
-var float entry2     = na
-var float avgEntry   = na
-var float tp1        = na
-var float tp2        = na
-var float sl         = na
-var float slActive   = na
-var float rrEst      = na
-var float slPctVal   = na
-var float estTpNet   = na
-var float estSlLoss  = na
-var string lastDir   = "WAIT"
-var string status    = "MENUNGGU"
-var int lastScore    = 0
-var bool tp1HitEvt   = false
-
-tp1HitEvt := false
-
+// Dynamic entry, TP, SL, and auto-BEP state update
 if longCond
     lastDir   := "LONG"
     lastScore := longScore
